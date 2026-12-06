@@ -3,4 +3,4 @@
 # (-c keeps shared packages, such as pydantic, on the versions the app pins so the
 # CI Test job can install both files together.)
 mcp==2.3.0
-httpx==0.28.1
+httpx==0.29.0
