@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Home Assistant `update` entities now show their versions.** The **Image** entities (`update.std_*_image`) stayed `unknown` and Home Assistant logged a schema warning on every publish, because it rejects any key beyond its own in the state message. The discovery config now carries a `value_template` so Home Assistant reads only `installed_version`, `latest_version`, `title`, `release_summary` and `release_url` (and skips any that are null). The `std/entry/<id>/image` topic is unchanged, and entity ids and unique ids stay the same. The corrected configs are re-sent to Home Assistant on the next connect, with nothing to do on your side.
+
 ## [0.13.4] — 2026-11-26
 
 ### Added

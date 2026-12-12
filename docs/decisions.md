@@ -5,6 +5,21 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-11 — HA `update` entity: `value_template`, not a separate topic (GitHub #100)
+
+- **Why.** HA's MQTT `update` validates the whole state JSON against a closed schema
+  (`MQTT_JSON_UPDATE_SCHEMA`, read from home-assistant/core `mqtt/update.py`, last changed
+  2026-10-20) and drops the message on any other key or any null value. STD's
+  `entry/<id>/image` topic carries `state`, `kind`, `checked_at`, `std_entry_id` too.
+- **Chosen.** A `value_template` on the discovery config (HA applies it before parsing and accepts a
+  rendered JSON object) that keeps only the five HA keys STD sends and drops null ones. The public
+  topic is unchanged; no second HA-only topic to publish, purge and document.
+- **Trade-off.** Nulls are omitted, not sent, so when an entry goes from known to unknown versions
+  HA keeps the last values until the next non-null publish (HA's `cv.string` rejects null and an
+  empty string would read as up to date). Rejected: a separate HA-only topic (more topics, purge work).
+
+---
+
 ## 2026-11-26 — Optional Docker Hub login for the image check
 
 - **Why.** Anonymous Docker Hub quota is per public IP and shared with every pull on the LAN, so the
