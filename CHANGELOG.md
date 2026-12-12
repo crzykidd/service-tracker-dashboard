@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.5] — 2026-12-11
+
 ### Added
 
 - **Keep me signed in on a private device.** The login page has a **Keep me signed in (private device)** checkbox, unchecked by default. Checked, you stay signed in for `user_remember_days` days (env `USER_REMEMBER_DAYS`, default 30; `0` hides the checkbox). Unchecked behaves as before: a session that ends after `user_session_length` minutes (default 120) idle. The checkbox is hidden, and a forged form field is ignored, while `FLASK_SECRET_KEY` is unset (a startup warning says so), because a long-lived cookie signed with the public default key could be forged. The remember cookie is HttpOnly and SameSite=Lax, and Log out clears it.
@@ -1682,7 +1684,8 @@ v0.2.0 through v0.2.12 released. Detailed notes not retained.
 
 Initial development releases v0.1.0 through v0.1.4.
 
-[Unreleased]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.4...HEAD
+[Unreleased]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.5...HEAD
+[0.13.5]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.1...v0.13.2

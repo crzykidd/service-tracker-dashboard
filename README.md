@@ -1,6 +1,6 @@
 # 🧭 Service Tracker Dashboard (STD)
 
-![Version](https://img.shields.io/badge/version-0.13.4-blue)
+![Version](https://img.shields.io/badge/version-0.13.5-blue)
 ![Python](https://img.shields.io/badge/python-3.11-blue?logo=python)
 ![Flask](https://img.shields.io/badge/flask-web-black?logo=flask)
 ![SQLite](https://img.shields.io/badge/db-sqlite-blue?logo=sqlite)
@@ -97,6 +97,17 @@ Reference pages: [register API](docs/register-api.md) ·
 
 The two latest releases. Every release and every change is in the [CHANGELOG](CHANGELOG.md).
 
+### v0.13.5 (2026-12-11)
+
+- **Keep me signed in on a private device.** A new login checkbox keeps you signed in for
+  30 days (`USER_REMEMBER_DAYS`; `0` turns it off). Unchecked, sessions still end after
+  `user_session_length` minutes idle. Changing a password, deactivating or deleting a user
+  ends that user's remembered logins. Everyone is signed out once on upgrade.
+- **Reorder groups by dragging** in Settings → Groups (mouse, touch, or the keyboard and
+  the card menu's **Move up** / **Move down**). Saved with **Save changes**.
+- **Home Assistant image `update` entities now show their versions** instead of staying
+  `unknown` (#100).
+
 ### v0.13.4 (2026-11-26)
 
 - **Optional Docker Hub login for the image update check.** Anonymous checks share your
@@ -177,7 +188,9 @@ docker compose up -d
 
 Open `http://<host>:8815` and sign in as `admin` / `changeme123`. Change the password
 (Settings → Users); STD shows a warning while the default password or the default
-secret key is in use. On every start the container applies a staged restore if there
+secret key is in use. A login ends after `user_session_length` minutes idle (default 120);
+on your own machine, tick **Keep me signed in (private device)** to stay signed in for
+`user_remember_days` days (default 30). On every start the container applies a staged restore if there
 is one, runs the database migrations (`alembic upgrade head`), and starts gunicorn on
 port 8815. `GET /healthz` answers `{"status": "ok"}` while it runs.
 
@@ -249,7 +262,7 @@ masked.
 | `widget_value_retention_days` | `WIDGET_VALUE_RETENTION_DAYS` | `30` | Days of widget history kept (daily job at 00:15). |
 | `deleted_retention_days` | `DELETED_RETENTION_DAYS` | `30` | Days a deleted entry stays recoverable in Settings → Deleted (daily job at 00:25). `0` purges at the next run. |
 | `api_audit_retention_days` | `API_AUDIT_RETENTION_DAYS` | `90` | Days the management API audit log is kept (daily job at 00:35). |
-| `user_session_length` | `USER_SESSION_LENGTH` | `120` | Login session length in minutes. |
+| `user_session_length` | `USER_SESSION_LENGTH` | `120` | Minutes of inactivity before a login ends (logins without **Keep me signed in**). |
 | `user_remember_days` | `USER_REMEMBER_DAYS` | `30` | Days the login page's **Keep me signed in (private device)** checkbox keeps you signed in (an unchecked login still ends after `user_session_length` minutes idle). `0` hides the checkbox. The checkbox is also hidden, and refused, while `FLASK_SECRET_KEY` is unset, because a long-lived cookie signed with the public default key could be forged. A password change, deactivating the user or deleting the user ends their remembered logins. |
 | `backup_path` | `BACKUP_PATH` | `/config/backups` | Backup folder. **Initial value**: Settings → Backup & restore can change it; the environment variable pins it. |
 | `dockerhub_username`, `dockerhub_token` | `STD_DOCKERHUB_USERNAME`, `STD_DOCKERHUB_TOKEN` | unset | Optional Docker Hub login for the image update check (see [Image update check](#image-update-check)). Both are needed. The token is write-only in STD. |
@@ -789,7 +802,7 @@ claude mcp add std -s user \
 
 [uv](https://docs.astral.sh/uv/) reads the dependencies from the script, so there is no
 virtualenv to set up. Without a checkout, run a release tag's copy:
-`uv run https://raw.githubusercontent.com/crzykidd/service-tracker-dashboard/v0.13.4/mcp/std_mcp.py`.
+`uv run https://raw.githubusercontent.com/crzykidd/service-tracker-dashboard/v0.13.5/mcp/std_mcp.py`.
 
 | Variable | Default | What it does |
 |---|---|---|
