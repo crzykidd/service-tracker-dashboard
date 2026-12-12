@@ -250,6 +250,7 @@ masked.
 | `deleted_retention_days` | `DELETED_RETENTION_DAYS` | `30` | Days a deleted entry stays recoverable in Settings → Deleted (daily job at 00:25). `0` purges at the next run. |
 | `api_audit_retention_days` | `API_AUDIT_RETENTION_DAYS` | `90` | Days the management API audit log is kept (daily job at 00:35). |
 | `user_session_length` | `USER_SESSION_LENGTH` | `120` | Login session length in minutes. |
+| `user_remember_days` | `USER_REMEMBER_DAYS` | `30` | Days the login page's **Keep me signed in (private device)** checkbox keeps you signed in (an unchecked login still ends after `user_session_length` minutes idle). `0` hides the checkbox. The checkbox is also hidden, and refused, while `FLASK_SECRET_KEY` is unset, because a long-lived cookie signed with the public default key could be forged. A password change, deactivating the user or deleting the user ends their remembered logins. |
 | `backup_path` | `BACKUP_PATH` | `/config/backups` | Backup folder. **Initial value**: Settings → Backup & restore can change it; the environment variable pins it. |
 | `dockerhub_username`, `dockerhub_token` | `STD_DOCKERHUB_USERNAME`, `STD_DOCKERHUB_TOKEN` | unset | Optional Docker Hub login for the image update check (see [Image update check](#image-update-check)). Both are needed. The token is write-only in STD. |
 | `backup_days_to_keep` | `BACKUP_DAYS_TO_KEEP` | `7` | Initial keep days (1-365) of **both** the snapshot and the export. Settings can change each; the environment variable pins both. |
@@ -307,6 +308,7 @@ widget_value_retention_days: 30
 deleted_retention_days: 30
 api_audit_retention_days: 90
 user_session_length: 120
+user_remember_days: 30            # 0 hides the "Keep me signed in" checkbox
 backup_path: /config/backups      # initial value; Settings can change it
 backup_days_to_keep: 7            # initial value of both keep-days settings
 ```

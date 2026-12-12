@@ -5,6 +5,24 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-11 — Remember-me revocation: token derived from the password hash (no column)
+
+- **Why.** A 30-day remember cookie must die on password change, deactivation or deletion.
+- **Chosen.** `User.get_id()` returns `<id>:<token>`, token = HMAC-SHA256(app secret, `password_hash`)[:32];
+  `load_user` rejects a missing/inactive user or a token mismatch. No schema change, no migration.
+  A password change rotates the hash and so the token; deactivation/deletion fail the lookup.
+- **Rejected.** A `session_token` column rotated on password change: needs an Alembic migration plus
+  every password-setting path (UI, import, admin) remembering to rotate it; the hash already changes
+  exactly when it should.
+- **Side effects.** Every existing session is signed out once on upgrade (id format changed). A user
+  changing their own password is signed out too (correct, accepted). Changing `FLASK_SECRET_KEY`
+  also invalidates all remembered logins. Management API keys use a separate path and are unaffected.
+- **Also.** The feature is refused (checkbox hidden, field ignored) while the built-in default secret
+  key is in use. `logout` must call `logout_user()` after `session.clear()`: clear() would drop the flag
+  that tells Flask-Login to delete the cookie.
+
+---
+
 ## 2026-12-11 — Group order: drag and drop rewrites priorities 10, 20, 30 (no server change)
 
 - **Why.** Operators ordered groups by typing a Priority per group. Dragging should set the same

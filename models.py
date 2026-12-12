@@ -5,6 +5,8 @@ changes here. Imported by `alembic/env.py` so model classes register
 themselves with `db.metadata` before autogenerate runs.
 """
 
+import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 
 from flask import current_app, has_app_context
@@ -816,6 +818,18 @@ class User(db.Model, UserMixin):
 
     def check_password(self, password):
         return check_password_hash(self.password_hash, password)
+
+    def get_id(self):
+        """`<id>:<token>`; the token derives from the password hash and the app secret.
+
+        Flask-Login stores this in the session and the remember cookie, so changing the
+        password makes every older cookie stop matching (see `routes_auth.load_user`).
+        """
+        return f"{self.id}:{self.session_token()}"
+
+    def session_token(self):
+        key = str(current_app.secret_key or "").encode()
+        return hmac.new(key, (self.password_hash or "").encode(), hashlib.sha256).hexdigest()[:32]
 
     @property
     def has_password(self):

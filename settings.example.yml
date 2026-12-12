@@ -54,6 +54,11 @@ register_field_ownership: user_wins
 # can be set as USER_SESSION_LENGTH in ENV
 user_session_length: 120
 
+# days the "Keep me signed in (private device)" login checkbox keeps you signed in
+# can be set as USER_REMEMBER_DAYS in ENV; 0 turns the checkbox off.
+# Needs FLASK_SECRET_KEY: with the built-in default key the checkbox is hidden.
+user_remember_days: 30
+
 # Minutes without a notifier update before a dynamic service is flagged
 # stale (warning icon on the Dashboard, Tiled, and Compact views). Manual,
 # locked and stream entries are never stale. The notifier re-scans every 60 s by default.

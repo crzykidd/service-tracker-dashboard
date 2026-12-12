@@ -125,6 +125,7 @@
 | 0.115   | 2026-11-26 | v0.13.4 released: the optional Docker Hub login for the image update check (§24.2, §24.6, §24.7) and API revision 8 (§18.1). No schema or register wire-contract change. |
 | 0.116   | 2026-12-11 | §17.4: the Home Assistant `update` entity's discovery config carries a `value_template` that passes HA only its own JSON keys (non-null), fixing entities that stayed `unknown` (GitHub #100). `notify_ha.py`. The `entry/<id>/image` topic payload, entity ids and unique ids are unchanged. No schema, API revision or register wire-contract change. |
 | 0.117   | 2026-12-11 | §19.6: Settings → Groups reorders by dragging (handle, touch via pointer events, keyboard and ⋯ Move up/down); a move rewrites the hidden priorities 10, 20, 30, …, saved with the existing Save changes. `groups.html`, `groups.js`, CSS only. No schema, wire-contract or `/api/v1` change; no `API_REVISION` bump. |
+| 0.118   | 2026-12-11 | §3.1 / auth: login "Keep me signed in (private device)" (`user_remember_days`, env `USER_REMEMBER_DAYS`, default 30, 0 = off; refused with the built-in default secret key). Flask-Login ids are `<id>:<token>` (token = HMAC of the password hash under the app secret), so a password change, deactivation or deletion revokes sessions and remember cookies. `routes_auth.py`, `models.py`, `login.html`. No schema change, no migration, no wire-contract or `/api/v1` change (`GET /api/v1/config` lists the new key from `VALID_KEYS`); no `API_REVISION` bump. |
 
 ---
 
@@ -283,8 +284,9 @@ routes_dashboard.py ← /, /tiled_dash, /compact_dash, /dbdump, /settings,
                       /images/<filename>
 routes_api.py       ← /api/v1/register
 routes_widgets.py   ← /widget_config/<widget_name>
-routes_auth.py      ← /login, /logout, user mgmt; is_admin_required;
-                      Flask-Login user_loader
+routes_auth.py      ← /login (with the optional remember-me cookie), /logout, user mgmt;
+                      is_admin_required; Flask-Login user_loader (`<id>:<token>` ids, so a
+                      password change/deactivation/deletion revokes sessions and remember cookies)
 jobs.py             ← concurrent health-check scheduler, health-result
                       compaction/purge, widget refresh loop, daily
                       snapshot and export jobs, widget_value retention prune,

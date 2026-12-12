@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Keep me signed in on a private device.** The login page has a **Keep me signed in (private device)** checkbox, unchecked by default. Checked, you stay signed in for `user_remember_days` days (env `USER_REMEMBER_DAYS`, default 30; `0` hides the checkbox). Unchecked behaves as before: a session that ends after `user_session_length` minutes (default 120) idle. The checkbox is hidden, and a forged form field is ignored, while `FLASK_SECRET_KEY` is unset (a startup warning says so), because a long-lived cookie signed with the public default key could be forged. The remember cookie is HttpOnly and SameSite=Lax, and Log out clears it.
+
+### Security
+
+- **Changing a password, deactivating a user or deleting a user now ends that user's remembered logins** (and any open browser session of theirs). Because the login identity changed shape, everyone is signed out once when you upgrade; sign in again. The management API keys are unaffected.
+
 ### Changed
 
 - **Reorder groups by dragging.** In Settings → Groups every group card now has a handle: drag it to set the order the groups appear in on the dashboard (touch screens work too). With the keyboard, focus the handle and press Arrow Up or Arrow Down; each card's ⋯ menu also has **Move up** and **Move down**. A move renumbers the groups 10, 20, 30, … and nothing is saved until **Save changes** (Discard restores the saved order). The Priority number in each group's Edit dialog still works and overrides the dragged number.
