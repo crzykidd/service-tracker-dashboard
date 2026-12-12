@@ -881,7 +881,7 @@ link (`/settings#<slug>`); old `?section=info`, `exposure` and `api` links still
 |---|---|---|
 | General | About (`about`) | Version, build, update check |
 | | Configuration (`configuration`) | Startup settings and where each came from |
-| Dashboard | Groups (`groups`) | Group names, priority and icons; one Save for all |
+| Dashboard | Groups (`groups`) | Group names, priority and icons; drag the cards (or Arrow Up/Down on a card's handle, or ⋯ → Move up / Move down) to set the dashboard order; one Save for all |
 | | Widgets (`widgets`) | Widget instances |
 | Sources | Docker (`docker`) | Register stats, layer directions and per-host overrides |
 | | Streams (`streams`) | Inventory streams, blocks, link offers |

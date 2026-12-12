@@ -5,6 +5,23 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-11 — Group order: drag and drop rewrites priorities 10, 20, 30 (no server change)
+
+- **Why.** Operators ordered groups by typing a Priority per group. Dragging should set the same
+  field, so the dashboard order (`group_sort_priority`, nulls last, then name) and the API keep
+  working unchanged and the existing all-or-nothing Save carries it.
+- **Chosen.** Any move renumbers every live stored card 10, 20, 30, … in the hidden inputs.
+  The gaps of 10 leave room for a typed priority in the dialog; a typed value overrides and the list
+  is not re-sorted on Apply (that would shuffle cards under the operator). Cards marked for deletion
+  take no number and are skipped as move targets. The staged new card is not draggable.
+- **Touch and keyboard.** HTML5 DnD does not fire on touch screens, so the same handle also takes
+  pointer events for touch and pen (`touch-action: none`; mouse stays on native DnD so the two never
+  both run). The accessible path is Arrow Up/Down on the focused handle and Move up/down in the ⋯
+  menu, announced through a polite live region. Rejected: a drag library or CDN (project rule).
+- **Side effect.** The first move gives every group a priority, including ones that had none.
+
+---
+
 ## 2026-12-11 — HA `update` entity: `value_template`, not a separate topic (GitHub #100)
 
 - **Why.** HA's MQTT `update` validates the whole state JSON against a closed schema

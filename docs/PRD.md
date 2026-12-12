@@ -124,6 +124,7 @@
 | 0.114   | 2026-11-26 | Optional Docker Hub login for the image update check, on `dev`, unreleased: §24.2 (Basic only to the `auth.docker.io` realm, fixed `Docker Hub rejected the configured login` error, Test login), §24.6 (settings `dockerhub_username` / `dockerhub_token`, env > Settings > `settings.yml`, `STD_DOCKERHUB_TOKEN_FILE`, write-only token, the two Settings routes), §24.7 and the §18.1 table (API revision 8: read-only `dockerhub` block), §24.9 narrowed to credentials for other registries. No schema change (the `setting` key/value rows). |
 | 0.115   | 2026-11-26 | v0.13.4 released: the optional Docker Hub login for the image update check (§24.2, §24.6, §24.7) and API revision 8 (§18.1). No schema or register wire-contract change. |
 | 0.116   | 2026-12-11 | §17.4: the Home Assistant `update` entity's discovery config carries a `value_template` that passes HA only its own JSON keys (non-null), fixing entities that stayed `unknown` (GitHub #100). `notify_ha.py`. The `entry/<id>/image` topic payload, entity ids and unique ids are unchanged. No schema, API revision or register wire-contract change. |
+| 0.117   | 2026-12-11 | §19.6: Settings → Groups reorders by dragging (handle, touch via pointer events, keyboard and ⋯ Move up/down); a move rewrites the hidden priorities 10, 20, 30, …, saved with the existing Save changes. `groups.html`, `groups.js`, CSS only. No schema, wire-contract or `/api/v1` change; no `API_REVISION` bump. |
 
 ---
 
@@ -3609,6 +3610,16 @@ the backup, export and import project rebuilds it (`docs/design/2026-11-20-backu
   400 re-render shows the submitted values and per-row messages on the cards and opens the
   dialog on the first row with a message (`open_modal='group-modal'`, `data-group-id`). A
   stale table (no row to edit) keeps its banner in the section. Column sorting is gone.
+  **Reordering (revision 0.117).** Each stored card has a focusable handle
+  (`data-group-handle`). Mouse: native HTML5 drag and drop from the handle; touch and pen:
+  pointer events on the same handle; keyboard: Arrow Up/Down on the handle; the card's ⋯
+  menu has **Move up** / **Move down** on every stored card (Delete stays limited to
+  groups without entries). A move renumbers the live (not marked for deletion) stored cards
+  10, 20, 30, … in their hidden `priority` inputs, updates "Priority N" and fires the
+  unsaved guard; a polite `aria-live` region announces it. The staged new card is not
+  draggable. No server change: the existing Save posts the priorities, and the dashboard
+  order is still `group_sort_priority` ascending, nulls last, then name. A typed priority
+  in the dialog overrides the dragged number and the list is not re-sorted on Apply.
 - **Docker.** The always-on Docker (register) card (`id="stream-row-docker"`) moved here
   from Streams (operator decision). Layer directions are a card, per-host overrides are
   collapsible groups without a checkbox ("N overrides"), the form is guarded and its
