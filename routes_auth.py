@@ -14,7 +14,9 @@ endpoints. Also home to:
   admin gate) in one file.
 """
 
+import hmac
 import logging
+from datetime import timedelta
 from functools import wraps
 
 from flask import (
@@ -28,7 +30,7 @@ from flask import (
     session,
     url_for,
 )
-from flask_login import current_user, login_required, login_user
+from flask_login import current_user, login_required, login_user, logout_user
 from werkzeug.security import check_password_hash
 
 from extensions import db, login_manager
@@ -72,7 +74,28 @@ def _render_settings_for(**kwargs):
 
 @login_manager.user_loader
 def load_user(user_id):
-    return db.session.get(User, int(user_id))
+    """Resolve `<id>:<token>`; None when the token no longer matches, the user is gone
+    or the user is deactivated. This is what revokes sessions and remember cookies."""
+    try:
+        raw_id, _, token = str(user_id).partition(":")
+        user = db.session.get(User, int(raw_id))
+    except (TypeError, ValueError):
+        return None
+    if user is None or not user.is_active:
+        return None
+    if not hmac.compare_digest(token, user.session_token()):
+        return None
+    return user
+
+
+def remember_days():
+    """Days a remembered login lasts; 0 when the feature is off or unsafe to offer."""
+    if current_app.config.get("DEFAULT_SECRET_KEY_IN_USE"):
+        return 0
+    try:
+        return max(0, int(current_app.config.get("user_remember_days", 30)))
+    except (TypeError, ValueError):
+        return 0
 
 
 def is_admin_required(f):
@@ -94,20 +117,25 @@ def login():
         user = User.query.filter_by(username=username).first()
 
         if user and user.is_active and check_password_hash(user.password_hash, password):
-            login_user(user)  # <-- This is the key line you’re missing
+            days = remember_days()
+            if days and request.form.get("remember") == "on":
+                login_user(user, remember=True, duration=timedelta(days=days))
+            else:
+                login_user(user)
             session.permanent = True
             flash("Logged in successfully.", "success")
             return redirect(url_for("dashboard.dashboard"))
         else:
             flash("Invalid username or password.", "error")
 
-    return render_template("login.html")
+    return render_template("login.html", remember_days=remember_days())
 
 
 @auth_bp.route("/logout", methods=["POST"])
 @login_required
 def logout():
     session.clear()
+    logout_user()  # after clear(): it flags the remember cookie for deletion in the session
     flash("You’ve been logged out.", "info")
     return redirect(url_for("auth.login"))
 
@@ -128,6 +156,15 @@ def set_user_password(user_id):
 
     user.set_password(new_password)
     db.session.commit()
+    if current_user.is_authenticated and current_user.id == user.id:
+        # The password change rotated the login token; keep the person who just made it
+        # signed in (and remembered, if they were) rather than bouncing them to /login.
+        days = remember_days() if request.cookies.get("remember_token") else 0
+        if days:
+            login_user(user, remember=True, duration=timedelta(days=days))
+        else:
+            login_user(user)
+        session.permanent = True
     refresh_default_password_flag(current_app._get_current_object())
     flash(f"Password updated for {user.username}", "success")
     return redirect(url_for("dashboard.settings", section="users"))

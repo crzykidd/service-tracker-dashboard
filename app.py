@@ -102,6 +102,10 @@ def create_app():
     app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{DATABASE_PATH}'
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=int(settings.get("user_session_length", 120)))
+    app.config["REMEMBER_COOKIE_HTTPONLY"] = True
+    app.config["REMEMBER_COOKIE_SAMESITE"] = "Lax"
+    # REMEMBER_COOKIE_SECURE stays at its default (False), like the session cookie, so
+    # plain-HTTP LAN installs keep working.
 
     # Tokens live as long as the session so a dashboard left open for hours
     # doesn't 400 on the next delete.
@@ -158,6 +162,11 @@ def create_app():
             "⚠️ FLASK_SECRET_KEY is not set: using the built-in default to sign "
             "sessions. Set FLASK_SECRET_KEY to a long random value."
         )
+        if int(app.config.get("user_remember_days") or 0) > 0:
+            logger.warning(
+                "⚠️ 'Keep me signed in' is disabled: a long-lived cookie signed with the "
+                "built-in default key could be forged. Set FLASK_SECRET_KEY to enable it."
+            )
     refresh_default_password_flag(app)
 
     os.makedirs(IMAGE_DIR, exist_ok=True)

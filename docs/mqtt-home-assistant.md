@@ -84,7 +84,7 @@ What gets created:
   install button and no release picture), and an **Updates available** sensor on the
   hub (the number of entries with a newer image). An update shows as `on` on the
   entity, with the installed and latest versions and the release link when the image
-  names a GitHub source. Switching the check off, or an entry's image policy to Off,
+  names a GitHub source. (The entity's discovery config has a `value_template` that passes Home Assistant only its own keys from the image topic, and omits any that are null; the topic's payload is unchanged.) Switching the check off, or an entry's image policy to Off,
   removes them. An update is information: it never changes an entry's **State**
   sensor, the roll-up counts or any problem sensor.
 - One **device per inventory stream** that has at least one published entry,

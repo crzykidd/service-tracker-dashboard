@@ -244,3 +244,46 @@ def test_csrf_enforced(app, admin_client):
 @pytest.mark.parametrize("old", ["/update_group", "/add_group", "/delete_group"])
 def test_old_per_row_routes_are_gone(admin_client, old):
     assert admin_client.post(old, data={"group_id": "1"}).status_code == 404
+
+
+# ---- Drag-and-drop ordering (the page markup; the drag itself is browser JS) ----
+
+def _groups_page(client):
+    return client.get("/settings?section=groups").get_data(as_text=True)
+
+
+def test_page_lists_cards_in_dashboard_order_with_handles(app, admin_client):
+    # priority ascending, nulls last, then name
+    _groups(app, ("Zed", None, None), ("Beta", None, 20), ("Alpha", None, None), ("First", None, 10))
+    html = _groups_page(admin_client)
+    names = re.findall(r'name="group-\d+-name" value="([^"]*)"', html)
+    assert names == ["First", "Beta", "Alpha", "Zed"]
+    assert html.count("data-group-handle") == 4
+    assert 'id="group-live"' in html and 'aria-live="polite"' in html
+
+
+def test_every_existing_card_has_move_items_and_delete_only_when_allowed(app, admin_client):
+    a, b = _groups(app, ("Empty", None, 1), ("Busy", None, 2))
+    with app.app_context():
+        db.session.add(ServiceEntry(container_name="svc", host="h", group_id=b,
+                                    last_updated=datetime.now()))
+        db.session.commit()
+    html = _groups_page(admin_client)
+    assert html.count('data-group-move="up"') == 2
+    assert html.count('data-group-move="down"') == 2
+    menu_busy = re.search(r'id="group-menu-%d".*?</div>' % b, html, re.S).group(0)
+    menu_empty = re.search(r'id="group-menu-%d".*?</div>' % a, html, re.S).group(0)
+    assert "Delete" not in menu_busy and "Delete" in menu_empty
+
+
+def test_saving_renumbered_priorities_changes_dashboard_order(app, admin_client):
+    from view_helpers import _order_group_buckets
+    a, b, c = _groups(app, ("A", None, 10), ("B", None, 20), ("C", None, None))
+    # what the page posts after dragging C to the top, then B above A: 10, 20, 30
+    resp = admin_client.post(URL, data=_form(app, **{
+        f"group-{c}-priority": "10", f"group-{b}-priority": "20", f"group-{a}-priority": "30"}))
+    assert resp.status_code == 302
+    assert _state(app) == {"A": (None, 30), "B": (None, 20), "C": (None, 10)}
+    with app.app_context():
+        order = [label for label, _ in _order_group_buckets({a: [], b: [], c: []})]
+    assert order == ["C", "B", "A"]

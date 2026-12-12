@@ -5,6 +5,56 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-11 — Remember-me revocation: token derived from the password hash (no column)
+
+- **Why.** A 30-day remember cookie must die on password change, deactivation or deletion.
+- **Chosen.** `User.get_id()` returns `<id>:<token>`, token = HMAC-SHA256(app secret, `password_hash`)[:32];
+  `load_user` rejects a missing/inactive user or a token mismatch. No schema change, no migration.
+  A password change rotates the hash and so the token; deactivation/deletion fail the lookup.
+- **Rejected.** A `session_token` column rotated on password change: needs an Alembic migration plus
+  every password-setting path (UI, import, admin) remembering to rotate it; the hash already changes
+  exactly when it should.
+- **Side effects.** Every existing session is signed out once on upgrade (id format changed). A user
+  changing their own password is signed out too (correct, accepted). Changing `FLASK_SECRET_KEY`
+  also invalidates all remembered logins. Management API keys use a separate path and are unaffected.
+- **Also.** The feature is refused (checkbox hidden, field ignored) while the built-in default secret
+  key is in use. `logout` must call `logout_user()` after `session.clear()`: clear() would drop the flag
+  that tells Flask-Login to delete the cookie.
+
+---
+
+## 2026-12-11 — Group order: drag and drop rewrites priorities 10, 20, 30 (no server change)
+
+- **Why.** Operators ordered groups by typing a Priority per group. Dragging should set the same
+  field, so the dashboard order (`group_sort_priority`, nulls last, then name) and the API keep
+  working unchanged and the existing all-or-nothing Save carries it.
+- **Chosen.** Any move renumbers every live stored card 10, 20, 30, … in the hidden inputs.
+  The gaps of 10 leave room for a typed priority in the dialog; a typed value overrides and the list
+  is not re-sorted on Apply (that would shuffle cards under the operator). Cards marked for deletion
+  take no number and are skipped as move targets. The staged new card is not draggable.
+- **Touch and keyboard.** HTML5 DnD does not fire on touch screens, so the same handle also takes
+  pointer events for touch and pen (`touch-action: none`; mouse stays on native DnD so the two never
+  both run). The accessible path is Arrow Up/Down on the focused handle and Move up/down in the ⋯
+  menu, announced through a polite live region. Rejected: a drag library or CDN (project rule).
+- **Side effect.** The first move gives every group a priority, including ones that had none.
+
+---
+
+## 2026-12-11 — HA `update` entity: `value_template`, not a separate topic (GitHub #100)
+
+- **Why.** HA's MQTT `update` validates the whole state JSON against a closed schema
+  (`MQTT_JSON_UPDATE_SCHEMA`, read from home-assistant/core `mqtt/update.py`, last changed
+  2026-10-20) and drops the message on any other key or any null value. STD's
+  `entry/<id>/image` topic carries `state`, `kind`, `checked_at`, `std_entry_id` too.
+- **Chosen.** A `value_template` on the discovery config (HA applies it before parsing and accepts a
+  rendered JSON object) that keeps only the five HA keys STD sends and drops null ones. The public
+  topic is unchanged; no second HA-only topic to publish, purge and document.
+- **Trade-off.** Nulls are omitted, not sent, so when an entry goes from known to unknown versions
+  HA keeps the last values until the next non-null publish (HA's `cv.string` rejects null and an
+  empty string would read as up to date). Rejected: a separate HA-only topic (more topics, purge work).
+
+---
+
 ## 2026-11-26 — Optional Docker Hub login for the image check
 
 - **Why.** Anonymous Docker Hub quota is per public IP and shared with every pull on the LAN, so the

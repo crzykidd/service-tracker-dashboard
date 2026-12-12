@@ -12,6 +12,15 @@
       <label class="block text-sm mb-1" for="password">Password</label>
       <input type="password" id="password" name="password" required class="form-input w-full">
     </div>
+    {% if remember_days %}
+    <div>
+      <label class="flex items-center gap-2 text-sm" for="remember">
+        <input type="checkbox" id="remember" name="remember">
+        Keep me signed in (private device)
+      </label>
+      <p class="text-xs text-gray-400 mt-1">Stays signed in for {{ remember_days }} day{{ '' if remember_days == 1 else 's' }}. Don't use on a shared computer.</p>
+    </div>
+    {% endif %}
     <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded w-full">Login</button>
   </form>
 </div>
