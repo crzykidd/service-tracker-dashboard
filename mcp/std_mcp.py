@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["mcp==2.3.0", "httpx==0.28.1"]
+# dependencies = ["mcp==2.3.0", "httpx==0.29.0"]
 # ///
 """MCP server for the Service Tracker Dashboard management API (PRD 14.7, 15.7).
 
