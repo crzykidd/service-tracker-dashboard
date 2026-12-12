@@ -25,7 +25,7 @@ os.environ["API_TOKEN"] = TEST_TOKEN
 # Make sure the developer's shell can't leak settings into the suite.
 for _key in (
     "BACKUP_PATH", "BACKUP_DAYS_TO_KEEP", "STD_DOZZLE_URL",
-    "URL_HEALTHCHECK_INTERVAL", "WIDGET_BACKGROUND_RELOAD", "USER_SESSION_LENGTH",
+    "URL_HEALTHCHECK_INTERVAL", "WIDGET_BACKGROUND_RELOAD", "USER_SESSION_LENGTH", "USER_REMEMBER_DAYS",
     "FLASK_DEBUG",
 ):
     os.environ.pop(_key, None)

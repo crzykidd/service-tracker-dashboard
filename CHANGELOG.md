@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.5] — 2026-12-11
+
+### Added
+
+- **Keep me signed in on a private device.** The login page has a **Keep me signed in (private device)** checkbox, unchecked by default. Checked, you stay signed in for `user_remember_days` days (env `USER_REMEMBER_DAYS`, default 30; `0` hides the checkbox). Unchecked behaves as before: a session that ends after `user_session_length` minutes (default 120) idle. The checkbox is hidden, and a forged form field is ignored, while `FLASK_SECRET_KEY` is unset (a startup warning says so), because a long-lived cookie signed with the public default key could be forged. The remember cookie is HttpOnly and SameSite=Lax, and Log out clears it.
+
+### Security
+
+- **Changing a password, deactivating a user or deleting a user now ends that user's remembered logins** (and any open browser session of theirs). Because the login identity changed shape, everyone is signed out once when you upgrade; sign in again. The management API keys are unaffected.
+
+### Changed
+
+- **Reorder groups by dragging.** In Settings → Groups every group card now has a handle: drag it to set the order the groups appear in on the dashboard (touch screens work too). With the keyboard, focus the handle and press Arrow Up or Arrow Down; each card's ⋯ menu also has **Move up** and **Move down**. A move renumbers the groups 10, 20, 30, … and nothing is saved until **Save changes** (Discard restores the saved order). The Priority number in each group's Edit dialog still works and overrides the dragged number.
+
+### Fixed
+
+- **Home Assistant `update` entities now show their versions.** The **Image** entities (`update.std_*_image`) stayed `unknown` and Home Assistant logged a schema warning on every publish, because it rejects any key beyond its own in the state message. The discovery config now carries a `value_template` so Home Assistant reads only `installed_version`, `latest_version`, `title`, `release_summary` and `release_url` (and skips any that are null). The `std/entry/<id>/image` topic is unchanged, and entity ids and unique ids stay the same. The corrected configs are re-sent to Home Assistant on the next connect, with nothing to do on your side.
+
 ## [0.13.4] — 2026-11-26
 
 ### Added
@@ -1666,7 +1684,8 @@ v0.2.0 through v0.2.12 released. Detailed notes not retained.
 
 Initial development releases v0.1.0 through v0.1.4.
 
-[Unreleased]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.4...HEAD
+[Unreleased]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.5...HEAD
+[0.13.5]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.1...v0.13.2

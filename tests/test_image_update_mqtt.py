@@ -384,3 +384,61 @@ def test_summary_from_publish_changes_keeps_updates(app, factory):
         pub.drain()
     assert _states(client)["std/summary"]["updates"] == 1
     assert notify_state.SUMMARY_TOPIC == "summary"
+
+
+# --- HA update entity state template (GitHub #100) -----------------------------------
+
+HA_UPDATE_KEYS = {"installed_version", "latest_version", "title", "release_summary", "release_url",
+                  "entity_picture", "in_progress", "update_percentage"}
+
+
+def _render(template, payload):
+    """Render an HA value_template against a state payload, as HA does (`value_json`)."""
+    import jinja2
+    return json.loads(jinja2.Environment().from_string(template).render(value_json=payload))
+
+
+@pytest.mark.parametrize("ref, state, kw, installed, latest", [
+    ("ghcr.io/o/app:1.0.0", "update", {"latest": "1.2.0", "kind": "minor", "model": "tags"},
+     "1.0.0", "1.2.0"),
+    ("ghcr.io/o/app:1.0.0", "current", {"model": "tags"}, "1.0.0", "1.0.0"),
+    (f"ghcr.io/o/app@{D1}", "pinned", {}, "@a1b2c3d", "@a1b2c3d"),
+    ("ghcr.io/o/app:1.0.0", "unknown", {}, None, None),
+])
+def test_update_value_template_keeps_only_ha_keys(app, factory, ref, state, kw, installed, latest):
+    import notify_ha
+    pub, client = _setup(app, factory)
+    node = _node(app)
+    with app.app_context():
+        eid, _ = _entry("web")
+        _image(eid, ref, state, **kw)
+        _sync(pub, app)
+        payload = _topic(client, eid)
+    cfg = _cfg(client, node, "update", f"entry_{eid}_image")
+    assert cfg["value_template"] == notify_ha.UPDATE_VALUE_TEMPLATE
+    rendered = _render(cfg["value_template"], payload)
+    assert set(rendered) <= HA_UPDATE_KEYS
+    assert all(v is not None for v in rendered.values())      # HA's schema rejects null
+    assert rendered.get("installed_version") == installed
+    assert rendered.get("latest_version") == latest
+    # the public topic keeps its extra keys
+    assert {"state", "kind", "checked_at", "std_entry_id"} <= set(payload)
+
+
+def test_changed_discovery_config_is_republished_without_force(app, factory):
+    """An upgrade from a build without the `value_template` re-sends the config, no operator action."""
+    pub, client = _setup(app, factory)
+    node = _node(app)
+    with app.app_context():
+        eid, _ = _entry("web")
+        _image(eid, "ghcr.io/o/app:1.0.0", "update", latest="1.2.0", kind="minor", model="tags")
+        _sync(pub, app)
+        topic = f"homeassistant/update/{node}/entry_{eid}_image/config"
+        keys = [k for k in pub.state.ha_payloads if k[1] == topic]
+        assert len(keys) == 1
+        old = json.loads(pub.state.ha_payloads[keys[0]])
+        old.pop("value_template")
+        pub.state.ha_payloads[keys[0]] = notify_state._text(old)     # what the old build had sent
+        client.published.clear()
+        _sync(pub, app, force=False)
+    assert "value_template" in json.loads(_configs(client)[topic])

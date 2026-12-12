@@ -110,6 +110,8 @@ def test_default_credential_flags(app, admin_client):
         db.session.commit()
     assert routes_auth.refresh_default_password_flag(app) is True
     assert app.config["DEFAULT_ADMIN_PASSWORD_IN_USE"] is True
+    # The password changed behind the client's back, so its old login no longer matches.
+    admin_client.post("/login", data={"username": "admin", "password": "changeme123"})
     resp = admin_client.get("/settings")
     assert b"Default credentials in use" in resp.data
     app.config["DEFAULT_ADMIN_PASSWORD_IN_USE"] = False

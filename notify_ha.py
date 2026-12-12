@@ -30,6 +30,14 @@ SOURCE_MODELS = {SOURCE_MANUAL: "Manual", SOURCE_NOTIFIER: "Docker container", S
 ENTRY_STATES = ["up", "degraded", "down", "unknown", "none"]
 HUB_COUNTS = ("up", "degraded", "down", "unknown")
 SINCE_TEMPLATE = "{{ value_json.since if value_json.since else None }}"
+# The keys of HA's MQTT `update` JSON schema (homeassistant/components/mqtt/update.py,
+# MQTT_JSON_UPDATE_SCHEMA); anything else in the message fails validation. STD sends the first
+# five; the template keeps those that are not null (HA's cv.string / cv.url reject null).
+UPDATE_HA_KEYS = ("installed_version", "latest_version", "title", "release_summary", "release_url")
+UPDATE_VALUE_TEMPLATE = (
+    "{{ dict(value_json.items() | selectattr('1', 'ne', none)"
+    " | selectattr('0', 'in', " + repr(list(UPDATE_HA_KEYS)) + ")) | tojson }}"
+)
 AVAILABLE, NOT_AVAILABLE = "online", "offline"
 
 
@@ -235,14 +243,17 @@ def entry_configs(base, prefix, node, device_prefix, entry, image_enabled=False)
         }
     if notify_state.image_info(entry, image_enabled) is not None:
         # HA `update` entity, read-only: no command_topic, so HA offers no install. No
-        # entity_picture (STD has no public base URL). The state topic's JSON carries
-        # installed_version, latest_version, title, release_url and release_summary.
+        # entity_picture (STD has no public base URL). HA validates the whole state JSON
+        # against a closed schema of its own and drops the message on any other key (STD's
+        # topic also carries state, kind, checked_at, std_entry_id) or on a null value, so
+        # UPDATE_VALUE_TEMPLATE hands HA only its own keys that are not null (#100).
         out[config_topic(prefix, "update", node, f"entry_{entry.id}_image")] = {
             "name": "Image",
             "unique_id": f"{node}_entry_{entry.id}_image",
             "default_entity_id": f"update.{device_slug}_image",
             "entity_category": "diagnostic",
             "state_topic": f"{base}/{notify_state.image_topic(entry.id)}",
+            "value_template": UPDATE_VALUE_TEMPLATE,
             **_availability(base),
             "device": device,
         }
