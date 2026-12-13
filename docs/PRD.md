@@ -128,6 +128,7 @@
 | 0.118   | 2026-12-11 | §3.1 / auth: login "Keep me signed in (private device)" (`user_remember_days`, env `USER_REMEMBER_DAYS`, default 30, 0 = off; refused with the built-in default secret key). Flask-Login ids are `<id>:<token>` (token = HMAC of the password hash under the app secret), so a password change, deactivation or deletion revokes sessions and remember cookies. `routes_auth.py`, `models.py`, `login.html`. No schema change, no migration, no wire-contract or `/api/v1` change (`GET /api/v1/config` lists the new key from `VALID_KEYS`); no `API_REVISION` bump. |
 | 0.119   | 2026-12-11 | v0.13.5 released: the Home Assistant `update` entity fix (§17.4, GitHub #100), drag-and-drop group order (§19.6) and "Keep me signed in (private device)" with revocation on password change, deactivation or deletion (§3.1). No schema, API revision or register wire-contract change. |
 | 0.120   | 2026-12-13 | API revision 9 (unreleased, GitHub #102): the Container check follows Docker's healthcheck. §13.8 (`docker_health` from the notifier, per-entry `use_docker_health` switch, `unhealthy` fails the check, as-built note), new §5.14 (migration `c8e4a1d7f293`), §18.1 revision 9 row; the 0.14.0 moves/label-settings design moves to revision 10. Register contract: optional `docker_health`, feature `docker_health`; the notifier sends it from 0.8.0. |
+| 0.121   | 2026-12-13 | v0.14.0 released: the Container check follows Docker's healthcheck (§13.8, §5.14, GitHub #102) and API revision 9 (§18.1, feature `docker_health`); dependency bumps (cryptography 51.0.1, httpx 0.29.0, markdown 3.11.4). The notifier sends `docker_health` from 0.8.0. |
 
 ---
 
@@ -2027,7 +2028,7 @@ marker so a stale page does not disable the check) and `apply_container`. A
 register also queues a run when the container check is currently failing, so
 recovery after a stale spell shows at the next tick.
 
-**As built (revision 9, unreleased):** `evaluate_container` keeps its signature and
+**As built (revision 9, 0.14.0):** `evaluate_container` keeps its signature and
 reads `entry.docker_health` and `entry.container_check.use_docker_health`. The Edit row
 gets a "Use Docker healthcheck" checkbox, guarded by a hidden `cc_docker_seen` marker
 like the Home Assistant toggle (a stale page never flips it). The switch is in the
