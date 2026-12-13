@@ -114,11 +114,11 @@ NAMESPACE_KEYS = ("base_topic", "ha_prefix", "ha_device_prefix")
 # What a freshly created health check looks like (models.ensure_url_checks / container).
 _CHECK_VALUE_KEYS = ("check_type", "target", "mode", "interval_seconds", "timeout_seconds", "verify_tls",
                      "enabled", "dns_name", "dns_record_type", "dns_expected_rcode", "dns_expected_answer",
-                     "cert_min_days", "ha_exclude")
+                     "cert_min_days", "ha_exclude", "use_docker_health")
 _FRESH_URL_CHECK = {"check_type": "http", "target": None, "mode": "status", "interval_seconds": None,
                     "timeout_seconds": None, "verify_tls": True, "enabled": False, "dns_name": None,
                     "dns_record_type": None, "dns_expected_rcode": None, "dns_expected_answer": None,
-                    "cert_min_days": None, "ha_exclude": False}
+                    "cert_min_days": None, "ha_exclude": False, "use_docker_health": True}
 _FRESH_CONTAINER_CHECK = {**_FRESH_URL_CHECK, "check_type": "docker", "enabled": True}
 
 GENERIC_TO_DO = (
@@ -686,6 +686,8 @@ def _check_cfg(cfg):
             value = True
         if key in ("enabled", "ha_exclude"):
             value = bool(value)
+        if key == "use_docker_health":
+            value = value is not False
         out[key] = value
     return out
 
@@ -1563,6 +1565,8 @@ class _Applier:
         if errors:
             raise ImportApplyError(f"{entry.container_name}: invalid {kind} check: {errors[0]['message']}")
         values["ha_exclude"] = bool(cfg.get("ha_exclude"))
+        if kind == CHECK_KIND_CONTAINER:
+            values["use_docker_health"] = cfg.get("use_docker_health") is not False
         check_form.apply_check_values(check, values)
 
     def _write_entry_field(self, entry, diff):

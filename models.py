@@ -77,6 +77,10 @@ class ServiceEntry(db.Model):
     last_api_update = db.Column(db.DateTime, nullable=True)  # <-- Add this line
     stack_name = db.Column(db.String(100), nullable=True)
     docker_status = db.Column(db.String(100), nullable=True)
+    # Docker's own HEALTHCHECK result as the notifier last reported it (API revision 9):
+    # starting | healthy | unhealthy | none (the image has no healthcheck). NULL = never
+    # reported (an older notifier). Pure observation: overwritten on register, no UI editing.
+    docker_health = db.Column(db.String(16), nullable=True)
     internal_health_check_enabled = db.Column(db.Boolean, nullable=True)
     internal_health_check_status = db.Column(db.String(100), nullable=True)
     internal_health_check_update = db.Column(db.String(100), nullable=True)
@@ -434,7 +438,8 @@ def ensure_container_check(entry):
 
 def evaluate_container(entry, now=None):
     """(ok, message) for the entry's Container check, from what the notifier
-    last reported. A pure read; message is None when ok."""
+    last reported. A pure read; message is None when ok, except for a
+    running container whose Docker healthcheck is still `starting`."""
     now = now or datetime.now()
     if entry.last_api_update is None:
         return False, 'No update from notifier yet'
@@ -443,6 +448,13 @@ def evaluate_container(entry, now=None):
         return False, f'No update from notifier for {int(age.total_seconds() // 60)} min'
     status = (entry.docker_status or '').strip()
     if status.lower() == 'running':
+        check = entry.container_check
+        if check is not None and check.use_docker_health is not False:
+            health = (entry.docker_health or '').strip().lower()
+            if health == 'unhealthy':
+                return False, 'Container unhealthy'
+            if health == 'starting':
+                return True, 'Container running (health: starting)'
         return True, None
     return False, f'Container {status}' if status else 'Container status unknown'
 
@@ -521,6 +533,9 @@ class HealthCheck(db.Model):
     # Home Assistant opt-out (PRD 17.4): True removes this check's entity from
     # discovery. Operator-owned; not part of the check's probe configuration.
     ha_exclude = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # Container check only: fail it when Docker's healthcheck reports `unhealthy`
+    # (API revision 9). Operator-owned, default on; off = the plain running-and-fresh test.
+    use_docker_health = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
     # Cached latest state (naive UTC timestamp).
     last_ok = db.Column(db.Boolean, nullable=True)
     last_checked_at = db.Column(db.DateTime, nullable=True)
@@ -558,6 +573,7 @@ class HealthCheck(db.Model):
             'dns_expected_answer': self.dns_expected_answer,
             'cert_min_days': self.cert_min_days,
             'ha_exclude': bool(self.ha_exclude),
+            'use_docker_health': bool(self.use_docker_health),
         }
 
     def __repr__(self):

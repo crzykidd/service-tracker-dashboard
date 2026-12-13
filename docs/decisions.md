@@ -5,6 +5,32 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-13 — Container check honours Docker's healthcheck (GitHub #102, API revision 9)
+
+- **Decisions (operator, final).** (1) `running` + `unhealthy` fails the Container check, so the entry is
+  Down by the existing rollup rule; no new "warn" level. (2) A per-entry switch **Use Docker healthcheck**
+  (`health_check.use_docker_health`, default on); off ignores health entirely. (3) The healthcheck's last
+  output is out of scope, parked in `docs/FUTURE.md`. (4) This takes API revision 9; the 0.14.0
+  moves/label-settings design moves to revision 10 (design note and CLAUDE.md "In flight" updated).
+- **`none` vs absent.** `docker_health: "none"` means "the image has no healthcheck" and is stored; absent
+  or null means "not reported" (older notifier) and leaves the stored value alone. Collapsing them would
+  erase a real `unhealthy`/`healthy` whenever an older or partial payload arrives. Same family of rule as
+  `exposure_observations` null vs `[]`.
+- **`starting` is ok, with a message.** `evaluate_container` returns `(True, "Container running (health:
+  starting)")` rather than None, so the detail panel and MQTT check payload show why the container is not
+  yet `healthy`. Ok results elsewhere render a message fine (the message column is just text).
+- **Observation vs operator-owned.** `service_entry.docker_health` is notifier-owned observation: overwritten
+  on register, no UI editing, not in the export (like `docker_status` and the capture columns).
+  `use_docker_health` is operator-owned and travels in export/import `checks`; an older export without it
+  reads as true.
+- **Stale-page guard.** The Edit checkbox uses a hidden `cc_docker_seen` marker (same pattern as
+  `ha_seen`): a form from before the switch existed leaves the stored value alone, because an unchecked
+  checkbox is indistinguishable from an absent one.
+- **Ordering.** STD ships first; the notifier sends `docker_health` from 0.8.0, gated on the `docker_health`
+  feature in `/api/v1/meta`.
+
+---
+
 ## 2026-12-11 — Remember-me revocation: token derived from the password hash (no column)
 
 - **Why.** A 30-day remember cookie must die on password change, deactivation or deletion.

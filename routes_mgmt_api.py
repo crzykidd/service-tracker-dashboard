@@ -398,9 +398,9 @@ _CHECK_FIELD_TO_VALIDATOR = {
 }
 _URL_CHECK_PATCHABLE = {"enabled", "mode", "interval_seconds", "timeout_seconds", "verify_tls",
                         "cert_min_days", "ha_exclude"}
-_CONTAINER_CHECK_PATCHABLE = {"enabled", "interval_seconds", "ha_exclude"}
+_CONTAINER_CHECK_PATCHABLE = {"enabled", "interval_seconds", "ha_exclude", "use_docker_health"}
 # `ha_exclude` is not a probe setting: it has no validator, the routes write it directly.
-_NOT_NULL = {"enabled", "verify_tls", "mode", "check_type", "target", "ha_exclude"}
+_NOT_NULL = {"enabled", "verify_tls", "mode", "check_type", "target", "ha_exclude", "use_docker_health"}
 
 
 def _prefixed(problems, prefix):
@@ -507,6 +507,7 @@ def _check_snapshot(check):
     cfg = check.to_config()
     cfg.pop("kind", None)
     cfg["ha_exclude"] = bool(check.ha_exclude)
+    cfg["use_docker_health"] = bool(check.use_docker_health)
     return cfg
 
 
@@ -993,6 +994,9 @@ def patch_check(id):
         check_form.apply_check_values(check, values)
         if "ha_exclude" in sent:
             check.ha_exclude = data.ha_exclude
+        if "use_docker_health" in sent and check.use_docker_health is not data.use_docker_health:
+            check.use_docker_health = data.use_docker_health
+            check.last_checked_at = None          # due again at the next tick
         changes = _diff(before, _check_snapshot(check))
         db.session.commit()
     audit("check", id, changes)

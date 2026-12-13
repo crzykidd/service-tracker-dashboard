@@ -53,6 +53,9 @@
                                 <span class="drawer-label">Docker</span>
                                 <span class="drawer-value">
                                     {{ entry.docker_status or 'Unknown' }}
+                                    {% if entry.docker_health in ('healthy', 'unhealthy', 'starting') %}
+                                      <span class="text-xs ml-1 {{ 'text-red-400' if entry.docker_health == 'unhealthy' else ('text-gray-400' if entry.docker_health == 'starting' else 'text-green-400') }}" data-docker-health="{{ entry.docker_health }}">{{ entry.docker_health }}</span>
+                                    {% endif %}
                                     {% if entry.last_api_update %}
                                       <span class="text-gray-400 text-xs ml-1">({{ entry.last_api_update | time_since }})</span>
                                     {% endif %}

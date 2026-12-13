@@ -122,6 +122,7 @@ def container_row_from_entry(entry):
         "enabled": bool(check.enabled),
         "interval": "" if check.interval_seconds is None else str(check.interval_seconds),
         "ha_publish": not check.ha_exclude,
+        "use_docker_health": check.use_docker_health is not False,
     }
 
 
@@ -473,6 +474,12 @@ def parse_container(form):
     row = {"id": None, "enabled": raw["enabled"], "interval": raw["interval"],
            "interval_value": values["interval_value"]}
     _parse_ha(form, "cc_", row)
+    # The "Use Docker healthcheck" switch: None (leave the stored value) unless the page
+    # carried the `cc_docker_seen` marker, so a stale page never flips it.
+    if form.get("cc_docker_seen") is None:
+        row["use_docker_health"] = None
+    else:
+        row["use_docker_health"] = form.get("cc_use_docker_health") is not None
     return row, _with_who(problems, "Container check")
 
 
@@ -481,12 +488,14 @@ def apply_container(entry, row):
     check = entry.container_check
     if check is None or row is None:
         return
-    before = (check.interval_seconds, check.enabled)
+    before = (check.interval_seconds, check.enabled, check.use_docker_health)
     check.interval_seconds = row["interval_value"]
     check.enabled = row["enabled"]
     if row.get("ha_exclude") is not None:
         check.ha_exclude = row["ha_exclude"]
-    if (check.interval_seconds, check.enabled) != before:
+    if row.get("use_docker_health") is not None:
+        check.use_docker_health = row["use_docker_health"]
+    if (check.interval_seconds, check.enabled, check.use_docker_health) != before:
         check.last_checked_at = None
 
 
@@ -496,7 +505,7 @@ _DNS_VALUE_KEYS = ("dns_record_type", "dns_expected_rcode", "dns_expected_answer
 def _signature(check):
     return (check.check_type, check.target, check.mode, check.interval_seconds,
             check.timeout_seconds, check.verify_tls, check.enabled,
-            check.dns_name, check.dns_record_type, check.dns_expected_rcode,
+            check.use_docker_health, check.dns_name, check.dns_record_type, check.dns_expected_rcode,
             check.dns_expected_answer, check.cert_min_days)
 
 
@@ -577,6 +586,8 @@ def apply_check_values(check, values):
     if check.kind == CHECK_KIND_CONTAINER:
         check.interval_seconds = values["interval_value"]
         check.enabled = values["enabled"]
+        if values.get("use_docker_health") is not None:
+            check.use_docker_health = values["use_docker_health"]
     else:
         if check.kind == CHECK_KIND_SERVICE:
             check.name = values["name"] or values["target"][:NAME_MAX]

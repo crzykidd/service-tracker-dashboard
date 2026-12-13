@@ -139,7 +139,7 @@ def upsert_service(canonical, app):
     Field ownership
     ---------------
     Notifier-owned fields (container_id, URLs, stack_name,
-    docker_status, started_at, health-check toggles, image_*,
+    docker_status, docker_health, started_at, health-check toggles, image_*,
     networks, exposed_ports, published_ports) are overwritten on
     update whenever the payload carries them. networks/ports have
     no ownership semantics — they're pure observation.
@@ -275,6 +275,13 @@ def upsert_service(canonical, app):
                     entry.docker_status != canonical["docker_status"] or container.last_ok is False
                 )
                 entry.docker_status = canonical["docker_status"]
+            if canonical.get("docker_health"):
+                # Absent/null = not reported (an older notifier): the stored value stays.
+                # A changed health re-evaluates the Container check at the next tick too.
+                container = entry.container_check
+                if container is not None and entry.docker_health != canonical["docker_health"]:
+                    run_container_check = True
+                entry.docker_health = canonical["docker_health"]
             if canonical.get("started_at"):
                 entry.started_at = canonical["started_at"]
 
@@ -346,6 +353,7 @@ def upsert_service(canonical, app):
                 externalurl_source=synthesizer.SOURCE_EXPLICIT_LABEL if new_externalurl else None,
                 stack_name=canonical.get('stack_name'),
                 docker_status=canonical.get('docker_status'),
+                docker_health=canonical.get('docker_health'),
                 group_id=group_obj.id if group_obj else None,
                 started_at=canonical.get('started_at'),
                 last_updated=now,

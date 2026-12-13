@@ -7,7 +7,7 @@ shim has been removed.
 
 import ipaddress
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer
 
@@ -167,6 +167,9 @@ class RegisterPayload(BaseModel):
     container_id: Optional[str] = None
     stack_name: Optional[str] = None
     docker_status: Optional[str] = None
+    # Docker's HEALTHCHECK result (API revision 9). Absent/null = not reported (an older
+    # notifier): the stored value is left alone. "none" = the image has no healthcheck.
+    docker_health: Optional[Literal["starting", "healthy", "unhealthy", "none"]] = None
     started_at: Optional[str] = None
     timestamp: Optional[str] = None
 

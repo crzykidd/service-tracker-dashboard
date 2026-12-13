@@ -213,7 +213,7 @@ rule come from the `code-checkin-and-pr` snippet above. Project extension:
 ## Build Status
 
 Current shipped release: **v0.13.5** (latest tag on `main`, once cut).
-In flight: nothing on `dev` (the 0.14.0 moves/label-settings design, API revision 9, awaits operator answers).
+In flight: nothing on `dev` (the 0.14.0 moves/label-settings design, API revision 10, awaits operator answers).
 
 > Keep this to the two lines above; CHANGELOG and git tags are the record
 > of what shipped. Update them on each release / when work starts on `dev`.
@@ -310,10 +310,15 @@ A newer STD with an older notifier must keep working:
   synthesized URLs into `internalurl` / `externalurl`. (A v0.3.2 was
   developed for the capture fields but never cut as a tag — it shipped
   inside v0.4.0. Do not reference v0.3.2 as a release boundary.)
-- STD (API revision 6, next release) accepts the optional
+- STD 0.13.0 (API revision 6) accepts the optional
   `networks[].driver` / `ip_address` / `ipv6_address` / `mac_address` and
   advertises the `network_details` feature in `/api/v1/meta`; the notifier
   sends them from 0.6.0, gated on that feature. They are never required.
+- STD API revision 9 accepts the optional `docker_health` (`starting`,
+  `healthy`, `unhealthy`, `none`) and advertises the `docker_health` feature
+  in `/api/v1/meta`; notifier 0.8.0 sends it, gated on that feature. Absent
+  means "not reported" (the stored value stays), `none` means "the image has
+  no healthcheck"; never collapse the two.
 
 ## Inventory Stream Ingest Rules (v0.10.0+)
 

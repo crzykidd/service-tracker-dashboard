@@ -428,4 +428,4 @@ def test_test_login_without_a_login_is_a_400(admin_client, clean_env):
 def test_the_revision_row():
     from api_version import API_REVISION, API_REVISION_HISTORY
     row = [r for r in API_REVISION_HISTORY if r[0] == 8]
-    assert API_REVISION == 8 and row and "dockerhub" in row[0][2]
+    assert API_REVISION >= 8 and row and "dockerhub" in row[0][2]

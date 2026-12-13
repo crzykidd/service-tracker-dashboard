@@ -147,7 +147,7 @@ OPERATIONS: tuple = (
     Op("PATCH", "/checks/{id}", "write", "Edit or enable/disable a check", S.CheckOut,
        request=S.CheckPatch, errors=(404, 409),
        description=_PATCH_NOTE + " Which fields are allowed depends on the check: URL checks take "
-       "enabled, mode, interval, timeout, verify and cert_min_days (null clears it); container checks take enabled and interval; "
+       "enabled, mode, interval, timeout, verify and cert_min_days (null clears it); container checks take enabled, interval and use_docker_health (false ignores Docker's healthcheck); "
        "service checks take everything (the dns_* fields only make sense on a dns check; "
        "cert_min_days only on an http check). `ha_exclude` (true removes the check's Home "
        "Assistant entity) is allowed on every kind of check."),

@@ -144,7 +144,7 @@
     <input type="hidden" name="cc_row" value="1">
     <div>
       <div class="text-sm font-medium text-dashboard-primary">Container (Docker state)</div>
-      <div class="text-xs text-dashboard-secondary">Healthy while the notifier reports the container running and keeps reporting in. Not checked while the entry is locked.</div>
+      <div class="text-xs text-dashboard-secondary">Healthy while the notifier reports the container running (and, with Use Docker healthcheck, not unhealthy) and keeps reporting in. Not checked while the entry is locked.</div>
     </div>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
       {{ num_field('cc_interval', 'cc_interval', container_row.interval, 30, 86400, 'Interval (s)') }}
@@ -152,7 +152,10 @@
     <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
       {{ check_box('cc_enabled', 'cc_enabled', container_row.enabled, 'Enabled') }}
       {{ ha_box('cc_', container_row.get('ha_publish', true)) }}
+      <input type="hidden" name="cc_docker_seen" value="1">
+      {{ check_box('cc_use_docker_health', 'cc_use_docker_health', container_row.get('use_docker_health', true), 'Use Docker healthcheck') }}
     </div>
+    <div class="text-xs text-dashboard-secondary">Use Docker healthcheck fails this check while Docker reports the container unhealthy. It needs a notifier that sends the health (otherwise it changes nothing).</div>
   </div>
   {% endif %}
   <p class="edit-helper">Blank interval or timeout uses the global setting. Interval 30&ndash;86400 seconds, timeout 1&ndash;60. Untick Verify TLS for self-signed certificates. Min cert days (HTTPS only) fails the check when the certificate is that close to expiring. Response body mode expects the page to answer <code>OK</code>. Publish to Home Assistant only matters when a notification channel has Add to Home Assistant on; untick it to remove that check's entity.</p>

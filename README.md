@@ -77,7 +77,7 @@ Reference pages: [register API](docs/register-api.md) ·
 - **Ports view:** every container port in use across your hosts, with port conflicts flagged.
 - **Views:** Dashboard (table), Tiled and Compact, all usable on a phone. Group by
   group, stack or host; filter by health status and source; per-entry sort priority.
-- **Health checks:** internal and external URL checks, a Docker container check, and
+- **Health checks:** internal and external URL checks, a Docker container check (it also fails while Docker's own healthcheck reports the container unhealthy, with a per-entry **Use Docker healthcheck** switch; needs notifier 0.8.0+), and
   any number of HTTP/HTTPS, TCP, ping and DNS checks per entry, with certificate expiry.
   One rolled-up badge per entry, a week of history, uptime strips.
 - **Widgets:** Sonarr, Radarr, Bazarr, Overseerr, Prowlarr and Syncthing data on tiles.
@@ -373,7 +373,9 @@ labels:
 - **Lock (ignore notifier updates)** on an entry's Edit page stops register from
   touching it.
 - A container that stops reporting for `stale_after_minutes` is flagged **stale**, and
-  its Container check fails.
+  its Container check fails. With notifier 0.8.0+ the check also fails while the container's
+  Docker `HEALTHCHECK` reports `unhealthy` (untick **Use Docker healthcheck** on the entry's
+  Container check to ignore it).
 - A deleted entry whose container registers again is restored with its edits.
 
 The full payload, the validation rules, URL provenance and exposure semantics are in

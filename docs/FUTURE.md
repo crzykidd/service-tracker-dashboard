@@ -17,6 +17,29 @@ explicit reason for deferral.
 
 ---
 
+## Container check: show the Docker healthcheck's last output
+
+**Parked:** 2026-12-13, while building the Docker healthcheck on the Container check (GitHub #102).
+
+### Context
+
+The Container check now fails on `unhealthy` (API revision 9) but only says `Container unhealthy`.
+Docker keeps the healthcheck's last few outputs (`State.Health.Log`), which would tell the
+operator why it is failing.
+
+### Design as sketched
+
+The notifier would send the last output (truncated) as a further optional register field, STD would
+store it next to `docker_health` as observation, and the Container check message and detail
+panel would show it. Needs a size cap and care that outputs can hold secrets.
+
+### Why deferred
+
+Operator decision 2026-12-13: out of scope for the first cut. `docker_health` alone covers the
+failing-check case.
+
+---
+
 ## Tools as a first-class concept
 
 **Parked:** 2026-05-16, during v0.6.1 UI rework wrap-up.

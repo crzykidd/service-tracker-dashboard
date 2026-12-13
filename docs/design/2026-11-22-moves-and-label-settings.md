@@ -7,7 +7,7 @@
 `main` at `ed3274e` (v0.5.1) plus its queued 0.6.0 prompt
 `prompts/2026-11-22-std-network-details-and-label-hardening.md`. Where this note and the code
 disagree, trust the code.
-**Revision numbering:** the label fields are API revision 9: revision 7 went to the 0.13.1 Ports fix (`ports_unknown`) and revision 8 to the 0.13.4 Docker Hub login.
+**Revision numbering:** the label fields are API revision 10: revision 7 went to the 0.13.1 Ports fix (`ports_unknown`), revision 8 to the 0.13.4 Docker Hub login and revision 9 to `docker_health` (the Container check follows Docker's healthcheck, GitHub #102).
 **Builds on:** `docs/design/2026-11-22-notifier-labels.md` (the label list and pitfalls),
 `docs/FUTURE.md` → "Service identity and duplicate detection" and "Register overwrites some
 operator edits".
@@ -25,7 +25,7 @@ Goals:
 - **Per-field provenance** for every operator-settable field register can write, so a UI edit
   always wins and a label can own a value without freezing it.
 - **Fix the existing clobbers:** the icon and the URL-check toggles (§3.5).
-- **New label-driven register fields** (API revision 9): `description`, the three image-update
+- **New label-driven register fields** (API revision 10): `description`, the three image-update
   fields, `image_repo_url`, URL-check settings, and a display-only `attributes` pass-through.
 - **Move and rename detection** with an operator-confirmed merge or dismiss.
 
@@ -333,7 +333,7 @@ Under provenance:
   `export_format.py:11-13`), additions are optional. Legacy (format 0) import unchanged.
 - `entry_match` rows are not exported (they describe this install's rows).
 
-## 4. New register fields and labels (API revision 9)
+## 4. New register fields and labels (API revision 10)
 
 ### 4.1 Fields
 

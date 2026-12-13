@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The Container check follows Docker's healthcheck.** A container that is running but whose Docker `HEALTHCHECK` reports `unhealthy` used to show Up; now its Container check fails (`Container unhealthy`) and the entry is Down. A container still `starting` stays Up. Each Container check has a **Use Docker healthcheck** switch on the entry's Edit page (on by default; off gives the old running-and-fresh test), also available as `use_docker_health` on `PATCH /api/v1/checks/<id>`, in backups and exports, and in the MCP `update_check` tool. The Docker health shows next to the Docker status in the entry detail, in the management API entry detail (`notifier.docker_health`) and in the entry's MQTT state topic (`docker_health`). This needs a notifier that sends the field (notifier 0.8.0); until then nothing changes. API revision 9: register accepts an optional `docker_health` (`starting`, `healthy`, `unhealthy`, `none`) and `GET /api/v1/meta` lists the `docker_health` feature.
+
 ## [0.13.5] — 2026-12-11
 
 ### Added
