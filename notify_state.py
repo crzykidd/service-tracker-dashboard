@@ -63,7 +63,7 @@ _ENTRY_ATTRS = ("container_name", "host", "group_id", "source", "deleted_at",
                 # The image update check's computed columns (PRD 24): a changed state or newer
                 # value asks for a sync; `_set` in image_update only writes a real change.
                 "image_ref", "image_update_policy", "image_update_state", "image_update_latest",
-                "image_update_kind")
+                "image_update_kind", "docker_health")
 # The `stream` field of a stream entry's payload and everything the per-stream status topic
 # carries (PRD 18.6).
 _STREAM_ATTRS = ("display_name", "status", "producer", "producer_version", "last_snapshot_at",
@@ -227,6 +227,9 @@ def entry_payload(entry, health, since, image_enabled=None):
         "host": entry.host,
         "group": entry.group.group_name if entry.group is not None else None,
         "source": entry.source,
+        # Additive (API revision 9): Docker's healthcheck result the notifier last reported
+        # (starting, healthy, unhealthy, none); null when never reported or not a notifier entry.
+        "docker_health": entry.docker_health if entry.is_docker else None,
         # Inventory stream entries (PRD 18.6); null for every other source. The
         # producer's `attributes` are not published.
         "ip": entry.ip,

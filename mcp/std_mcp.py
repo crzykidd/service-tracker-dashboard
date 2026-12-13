@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["mcp==2.3.0", "httpx==0.28.1"]
+# dependencies = ["mcp==2.3.0", "httpx==0.29.0"]
 # ///
 """MCP server for the Service Tracker Dashboard management API (PRD 14.7, 15.7).
 
@@ -42,7 +42,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # The release this script belongs to. `/release-prep` sets it with VERSION; a test
 # keeps the two from drifting.
-MCP_VERSION = "0.13.5"
+MCP_VERSION = "0.14.0"
 
 API = "/api/v1"
 DEFAULT_TIMEOUT = 15.0
@@ -61,7 +61,7 @@ CHECK_PATCH_FIELDS = {
     "enabled", "name", "check_type", "target", "mode", "interval_seconds",
     "timeout_seconds", "verify_tls",
     "dns_name", "dns_record_type", "dns_expected_rcode", "dns_expected_answer",
-    "cert_min_days", "ha_exclude",
+    "cert_min_days", "ha_exclude", "use_docker_health",
 }
 
 
@@ -604,7 +604,7 @@ def build_server(client: StdClient, scope: str, version_info: dict | None = None
         Allowed: enabled, name, check_type, target, mode, interval_seconds, timeout_seconds, verify_tls, dns_name, dns_record_type, dns_expected_rcode, dns_expected_answer, cert_min_days, ha_exclude (true removes this check's entity from Home Assistant; allowed on every kind of check).
         cert_min_days (URL checks and http service checks, 1..365; null clears it) fails the check when the https certificate has fewer days left, e.g. a URL check on https://em-pve01.crzynet.me:8006/ with {"cert_min_days": 7}; Proxmox's self-signed certificate with verify_tls false still reports its expiry. It is a 400 on tcp, ping and dns checks.
         The dns_* fields apply to service checks of type dns (target is then the DNS server), e.g. {"check_type": "dns", "target": "10.100.16.16", "dns_name": "em-pve01.crzynet.me", "dns_record_type": "A", "dns_expected_answer": "10.100.17.10"}; dns_expected_answer null clears it (rcode only).
-        URL checks (internal/external) accept enabled, mode, interval_seconds, timeout_seconds, verify_tls, cert_min_days and ha_exclude; container checks accept enabled, interval_seconds and ha_exclude; service checks accept everything.
+        URL checks (internal/external) accept enabled, mode, interval_seconds, timeout_seconds, verify_tls, cert_min_days and ha_exclude; container checks accept enabled, interval_seconds, ha_exclude and use_docker_health (false ignores Docker's healthcheck, so a running-but-unhealthy container stays Up); service checks accept everything.
         Example fields: {"enabled": false}  or  {"mode": "body", "interval_seconds": 60}
         """
         return client.request("PATCH", f"/checks/{check_id}",

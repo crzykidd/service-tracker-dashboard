@@ -127,6 +127,8 @@
 | 0.117   | 2026-12-11 | §19.6: Settings → Groups reorders by dragging (handle, touch via pointer events, keyboard and ⋯ Move up/down); a move rewrites the hidden priorities 10, 20, 30, …, saved with the existing Save changes. `groups.html`, `groups.js`, CSS only. No schema, wire-contract or `/api/v1` change; no `API_REVISION` bump. |
 | 0.118   | 2026-12-11 | §3.1 / auth: login "Keep me signed in (private device)" (`user_remember_days`, env `USER_REMEMBER_DAYS`, default 30, 0 = off; refused with the built-in default secret key). Flask-Login ids are `<id>:<token>` (token = HMAC of the password hash under the app secret), so a password change, deactivation or deletion revokes sessions and remember cookies. `routes_auth.py`, `models.py`, `login.html`. No schema change, no migration, no wire-contract or `/api/v1` change (`GET /api/v1/config` lists the new key from `VALID_KEYS`); no `API_REVISION` bump. |
 | 0.119   | 2026-12-11 | v0.13.5 released: the Home Assistant `update` entity fix (§17.4, GitHub #100), drag-and-drop group order (§19.6) and "Keep me signed in (private device)" with revocation on password change, deactivation or deletion (§3.1). No schema, API revision or register wire-contract change. |
+| 0.120   | 2026-12-13 | API revision 9 (unreleased, GitHub #102): the Container check follows Docker's healthcheck. §13.8 (`docker_health` from the notifier, per-entry `use_docker_health` switch, `unhealthy` fails the check, as-built note), new §5.14 (migration `c8e4a1d7f293`), §18.1 revision 9 row; the 0.14.0 moves/label-settings design moves to revision 10. Register contract: optional `docker_health`, feature `docker_health`; the notifier sends it from 0.8.0. |
+| 0.121   | 2026-12-13 | v0.14.0 released: the Container check follows Docker's healthcheck (§13.8, §5.14, GitHub #102) and API revision 9 (§18.1, feature `docker_health`); dependency bumps (cryptography 51.0.1, httpx 0.29.0, markdown 3.11.4). The notifier sends `docker_health` from 0.8.0. |
 
 ---
 
@@ -618,6 +620,14 @@ them): `image_update_policy` (`String(8)`, NOT NULL, default `auto`), `image_tag
 (the provider and the register recompute): `image_update_state`, `image_update_latest`,
 `image_update_kind`, `image_update_since`, `image_update_provider`, `image_update_detail` (JSON:
 `reason`, `model`, `rebuilt`).
+
+### 5.14 Docker healthcheck (migration `c8e4a1d7f293`)
+
+Two plain columns, no foreign keys (no index needed): `service_entry.docker_health`
+(`String(16)`, nullable; `starting` / `healthy` / `unhealthy` / `none`, NULL = never reported;
+observation, overwritten on register, no UI editing, not exported) and
+`health_check.use_docker_health` (Boolean, NOT NULL, server default true; operator-owned, only
+meaningful on the Container check; part of `to_config()` and the export `checks`). Semantics in §13.8.
 
 ---
 
@@ -1977,8 +1987,20 @@ supersedes the earlier 0.7.0 call that kept Docker state out of the rollup.
   `status_code` and `latency_ms` are NULL. Results use the same
   `record_check_result` path, so history, compaction, purge, uptime and bars
   need no changes.
-- **Immediate transitions:** a register that changes `docker_status` queues
-  `jobs.request_run([check id])`, so the change shows within about 5 s.
+- **Docker healthcheck (API revision 9, GitHub #102):** the notifier may also
+  report `docker_health` (`starting`, `healthy`, `unhealthy`, `none`; `none` =
+  the image has no healthcheck; absent = not reported, the stored value stays).
+  When the check's per-entry switch **Use Docker healthcheck**
+  (`health_check.use_docker_health`, default on) is on and the container is
+  running and fresh, `unhealthy` fails the check with `Container unhealthy`, so
+  the entry is Down (the normal rollup rule, no new "warn" level). `starting`
+  passes with the message `Container running (health: starting)`; `healthy`,
+  `none` and NULL pass as before. Staleness and not-running rules come first
+  and are unchanged. Switch off, the check is the plain running-and-fresh test.
+  The healthcheck's last output is not captured (FUTURE.md).
+- **Immediate transitions:** a register that changes `docker_status` or
+  `docker_health` queues `jobs.request_run([check id])`, so the change shows
+  within about 5 s.
 - **Locked entries** (`is_static`) receive no registers, so the check is
   neither scheduled nor counted while locked (like a disabled check); unlocking
   resumes it. Soft-deleted entries are skipped as before.
@@ -1992,7 +2014,8 @@ supersedes the earlier 0.7.0 call that kept Docker state out of the rollup.
   line, last message, bars). The Docker pill and stale icon stay.
 - **Backups:** the check's enabled/interval round-trip in `checks`; restoring a
   backup without one creates it for notifier entries.
-- **Register contract:** unchanged; `schemas.py` is not touched.
+- **Register contract:** unchanged in 0.7.0; revision 9 adds the optional
+  `docker_health` (§18.1).
 
 **As built:** `models.py` has `CHECK_KIND_CONTAINER`, `ensure_container_check`,
 `evaluate_container(entry, now)` (a pure read) and `check_counts(entry,
@@ -2004,6 +2027,16 @@ runs inside `HealthScheduler.tick` after the pool submission pass.
 marker so a stale page does not disable the check) and `apply_container`. A
 register also queues a run when the container check is currently failing, so
 recovery after a stale spell shows at the next tick.
+
+**As built (revision 9, 0.14.0):** `evaluate_container` keeps its signature and
+reads `entry.docker_health` and `entry.container_check.use_docker_health`. The Edit row
+gets a "Use Docker healthcheck" checkbox, guarded by a hidden `cc_docker_seen` marker
+like the Home Assistant toggle (a stale page never flips it). The switch is in the
+management API check responses and `PATCH /checks/<id>` (container checks only), in
+export `checks` (`use_docker_health`, an older export without it reads as true) and in
+the MCP `update_check` fields. `docker_health` is notifier-owned observation: shown in
+the detail panel next to the Docker status, in the management API `notifier` block and
+in the entry's MQTT state payload (`docker_health`, null when unknown), and not exported.
 
 ### 13.9 Out of scope for v0.7.0
 
@@ -3057,6 +3090,7 @@ server supports and log it.
 | 6 | 0.13.0 | `GET /ports` (container ports in use across all hosts, with conflicts; §25; `kind` also accepts `host_network` and `direct`, rows carry `network` and `driver`, the summary has `host_network` and `direct`), feature `ports` Register: optional `driver`, `ip_address`, `ipv6_address` and `mac_address` on each `networks` item (§5.3, §22), feature `network_details` |
 | 7 | 0.13.1 | `GET /ports` rows: `ports_unknown` and `port_source`; `container_port`, `host_port` and `protocol` may be null when `ports_unknown` (§25) |
 | 8 | 0.13.4 | `GET` / `PUT /settings/image-updates`: read-only `dockerhub` `{configured, username, source}`, the optional Docker Hub login for the image check (§24.6, §24.7); the token is never returned and cannot be set over the API |
+| 9 | 0.14.0 | Register: optional `docker_health` (`starting`, `healthy`, `unhealthy`, `none`; absent = not reported) on the payload, feature `docker_health`; `docker_health` (read-only) in the entry detail `notifier` block; `use_docker_health` on checks (`PATCH /checks/<id>` for the container check, check responses, export `checks`). The Container check fails on `unhealthy` unless the switch is off (§13.8) |
 
 ### 18.2 HA "Since" sensor and nightly database snapshot [`inv-02-ha-since-and-db-snapshot`] — Delivered
 

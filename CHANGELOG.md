@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-13
+
+### Added
+
+- **The Container check follows Docker's healthcheck.** A container that is running but whose Docker `HEALTHCHECK` reports `unhealthy` used to show Up; now its Container check fails (`Container unhealthy`) and the entry is Down. A container still `starting` stays Up. Each Container check has a **Use Docker healthcheck** switch on the entry's Edit page (on by default; off gives the old running-and-fresh test), also available as `use_docker_health` on `PATCH /api/v1/checks/<id>`, in backups and exports, and in the MCP `update_check` tool. The Docker health shows next to the Docker status in the entry detail, in the management API entry detail (`notifier.docker_health`) and in the entry's MQTT state topic (`docker_health`). This needs a notifier that sends the field (notifier 0.8.0); until then nothing changes. API revision 9: register accepts an optional `docker_health` (`starting`, `healthy`, `unhealthy`, `none`) and `GET /api/v1/meta` lists the `docker_health` feature.
+
 ## [0.13.5] — 2026-12-11
 
 ### Added
@@ -1684,7 +1690,8 @@ v0.2.0 through v0.2.12 released. Detailed notes not retained.
 
 Initial development releases v0.1.0 through v0.1.4.
 
-[Unreleased]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.5...HEAD
+[Unreleased]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.5...v0.14.0
 [0.13.5]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/crzykidd/service-tracker-dashboard/compare/v0.13.2...v0.13.3

@@ -226,11 +226,12 @@ class CheckPatch(_Request):
     dns_expected_answer: str | None = None   # null clears it (rcode only)
     cert_min_days: int | None = None         # URL and http service checks; null clears it
     ha_exclude: bool | None = None           # any check; true removes its Home Assistant entity
+    use_docker_health: bool | None = None    # container check only; false ignores Docker's healthcheck
 
 
 # Notifier-owned entry fields. A PATCH naming any of them is a 400.
 NOTIFIER_OWNED_FIELDS = frozenset({
-    "id", "source", "container_name", "container_id", "stack_name", "docker_status",
+    "id", "source", "container_name", "container_id", "stack_name", "docker_status", "docker_health",
     "started_at", "last_api_update", "last_updated", "image_registry", "image_owner",
     "image_name", "image_tag", "image_icon", "networks", "exposed_ports",
     "published_ports", "exposures", "internalurl_source", "externalurl_source",
@@ -524,6 +525,7 @@ class CheckOut(TypedDict):
     cert_min_days: int | None        # certificate-expiry minimum (https checks); null = off
     cert_expires_at: str | None      # leaf cert notAfter last seen, ISO 8601 UTC Z; null if unknown
     ha_exclude: bool                 # true: not published to Home Assistant
+    use_docker_health: bool          # container check: fail on Docker's unhealthy (revision 9); meaningless on other kinds
     consecutive_failures: int
     last: CheckLastOut
 
@@ -558,6 +560,7 @@ class NotifierOut(TypedDict):
     container_id: str | None
     stack_name: str | None
     docker_status: str | None
+    docker_health: str | None        # starting | healthy | unhealthy | none; null = never reported (revision 9)
     started_at: str | None
     last_api_update: str | None
     image_registry: str | None

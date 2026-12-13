@@ -76,6 +76,7 @@ def check_out(entry: ServiceEntry, check: HealthCheck) -> CheckOut:
         "cert_min_days": check.cert_min_days,
         "cert_expires_at": iso_z(check.last_cert_expires_at),
         "ha_exclude": bool(check.ha_exclude),
+        "use_docker_health": check.use_docker_health is not False,
         "consecutive_failures": check.consecutive_failures or 0,
         "last": last,
     }
@@ -185,6 +186,7 @@ def entry_detail_out(entry: ServiceEntry) -> EntryDetailOut:
         "container_id": entry.container_id,
         "stack_name": entry.stack_name,
         "docker_status": entry.docker_status,
+        "docker_health": entry.docker_health,
         "started_at": entry.started_at,
         "last_api_update": _local_iso(entry.last_api_update),
         "image_registry": entry.image_registry,

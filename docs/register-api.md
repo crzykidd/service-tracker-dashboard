@@ -32,6 +32,7 @@ name/version`; STD logs each distinct one once per restart.
   "image_name": "ghcr.io/user/nginx:latest",
   "image_icon": "nginx.svg",
   "docker_status": "running",
+  "docker_health": "healthy",
   "stack_name": "frontend",
   "started_at": "2026-05-10T12:34:56Z",
   "timestamp": "2026-05-10T12:35:00Z",
@@ -108,6 +109,27 @@ decides who wins:
 
 Either way STD records what the notifier sent in `notifier_reported_group_name` and
 `notifier_reported_sort_priority`. These are not shown in the UI.
+
+## Docker healthcheck (`docker_health`, API revision 9)
+
+Optional. The result of the container's Docker `HEALTHCHECK`, one of `starting`,
+`healthy`, `unhealthy` or `none`. Anything else is a `400`. STD advertises the
+`docker_health` feature in `GET /api/v1/meta`; send the field only when it is listed
+(an older STD rejects unknown keys).
+
+| Value | Meaning |
+|---|---|
+| `starting` | the healthcheck has not passed yet |
+| `healthy` | the healthcheck passes |
+| `unhealthy` | the healthcheck is failing |
+| `none` | the image has no healthcheck (this is a real answer, stored as `none`) |
+| absent or `null` | **not reported** (an older notifier): the stored value is left alone |
+
+Do not send `none` to mean "I do not know"; leave the key out. STD stores the value as
+observation (overwritten on every register, not editable). A running container reported
+`unhealthy` fails its Container check (the entry shows Down) unless the operator turned
+off **Use Docker healthcheck** on that check. A register that changes the value
+re-evaluates the check within a few seconds.
 
 ## Network and port capture
 
@@ -244,6 +266,7 @@ The full label list belongs to the notifier; see its README.
 | 0.6.0+ | 0.3.0+ | `/api/register` removed |
 | 0.6.0+ | 0.4.0+ | network, port and exposure capture |
 | 0.12.0+ | 0.5.0+ | `image_info` (the running image), for the digest model of the image update check |
+| 0.14.0+ | 0.8.0+ | `docker_health` (Docker's healthcheck result), gated on the `docker_health` feature |
 
 A newer STD always accepts an older notifier: the capture fields stay empty, a
 missing `exposure_observations` keeps the existing rows, and a missing `image_info`

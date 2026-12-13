@@ -6,7 +6,7 @@ the release that ships it, plus one row in `API_REVISION_HISTORY` and in the PRD
 18.1 table. Breaking changes need `/api/v2`.
 """
 
-API_REVISION = 8
+API_REVISION = 9
 
 # (revision, STD release, what it adds): the PRD 18.1 table as data.
 API_REVISION_HISTORY = (
@@ -37,9 +37,13 @@ API_REVISION_HISTORY = (
     (8, "0.13.4",
      "GET and PUT /settings/image-updates: read-only dockerhub {configured, username, source} "
      "(the optional Docker Hub login for the image check; the token is never returned)"),
+    (9, "0.14.0",
+     "register: optional docker_health (starting, healthy, unhealthy, none) on the payload, feature "
+     "docker_health; docker_health (read-only) in the entry responses; use_docker_health on container "
+     "checks (PATCH /checks/{id}, check responses, export checks)"),
 )
 
 # `streams` is advertised from 0.10.0 even though the endpoints land in a later
 # prompt (inv-04) of the same release.
 FEATURES = ("register", "management", "notifications", "streams", "backup", "import",
-            "image_updates", "image_info", "ports", "network_details")
+            "image_updates", "image_info", "ports", "network_details", "docker_health")

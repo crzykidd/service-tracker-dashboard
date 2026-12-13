@@ -168,6 +168,7 @@ class CheckRecord(_Rec):                # HealthCheck.to_config(), same keys
     dns_expected_answer: str | None = None
     cert_min_days: int | None = None
     ha_exclude: bool = False
+    use_docker_health: bool = True          # container check; an older export without it means true
 
 
 class EntryRecord(_Rec):

@@ -1,6 +1,6 @@
 # 🧭 Service Tracker Dashboard (STD)
 
-![Version](https://img.shields.io/badge/version-0.13.5-blue)
+![Version](https://img.shields.io/badge/version-0.14.0-blue)
 ![Python](https://img.shields.io/badge/python-3.11-blue?logo=python)
 ![Flask](https://img.shields.io/badge/flask-web-black?logo=flask)
 ![SQLite](https://img.shields.io/badge/db-sqlite-blue?logo=sqlite)
@@ -77,7 +77,7 @@ Reference pages: [register API](docs/register-api.md) ·
 - **Ports view:** every container port in use across your hosts, with port conflicts flagged.
 - **Views:** Dashboard (table), Tiled and Compact, all usable on a phone. Group by
   group, stack or host; filter by health status and source; per-entry sort priority.
-- **Health checks:** internal and external URL checks, a Docker container check, and
+- **Health checks:** internal and external URL checks, a Docker container check (it also fails while Docker's own healthcheck reports the container unhealthy, with a per-entry **Use Docker healthcheck** switch; needs notifier 0.8.0+), and
   any number of HTTP/HTTPS, TCP, ping and DNS checks per entry, with certificate expiry.
   One rolled-up badge per entry, a week of history, uptime strips.
 - **Widgets:** Sonarr, Radarr, Bazarr, Overseerr, Prowlarr and Syncthing data on tiles.
@@ -96,6 +96,15 @@ Reference pages: [register API](docs/register-api.md) ·
 ## What's New
 
 The two latest releases. Every release and every change is in the [CHANGELOG](CHANGELOG.md).
+
+### v0.14.0 (2026-12-13)
+
+- **The Container check follows Docker's healthcheck.** A running container whose Docker
+  `HEALTHCHECK` reports `unhealthy` now fails its Container check, so the entry shows Down
+  (a container still `starting` stays Up). Each entry's Edit page has a **Use Docker
+  healthcheck** switch (on by default), and the Docker health shows in the entry detail and
+  the MQTT state. Needs docker-api-notifier 0.8.0, which sends the health; with an older
+  notifier nothing changes. API revision 9.
 
 ### v0.13.5 (2026-12-11)
 
@@ -373,7 +382,9 @@ labels:
 - **Lock (ignore notifier updates)** on an entry's Edit page stops register from
   touching it.
 - A container that stops reporting for `stale_after_minutes` is flagged **stale**, and
-  its Container check fails.
+  its Container check fails. With notifier 0.8.0+ the check also fails while the container's
+  Docker `HEALTHCHECK` reports `unhealthy` (untick **Use Docker healthcheck** on the entry's
+  Container check to ignore it).
 - A deleted entry whose container registers again is restored with its edits.
 
 The full payload, the validation rules, URL provenance and exposure semantics are in
@@ -802,7 +813,7 @@ claude mcp add std -s user \
 
 [uv](https://docs.astral.sh/uv/) reads the dependencies from the script, so there is no
 virtualenv to set up. Without a checkout, run a release tag's copy:
-`uv run https://raw.githubusercontent.com/crzykidd/service-tracker-dashboard/v0.13.5/mcp/std_mcp.py`.
+`uv run https://raw.githubusercontent.com/crzykidd/service-tracker-dashboard/v0.14.0/mcp/std_mcp.py`.
 
 | Variable | Default | What it does |
 |---|---|---|
