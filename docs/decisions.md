@@ -5,6 +5,48 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-17 — 0.15.0 moves and label settings: operator decisions, and friendly name
+
+- **Record.** The operator answered all 15 open questions of
+  `docs/design/2026-11-22-moves-and-label-settings.md` (now §7 "Decisions"); the note is the
+  build-ready spec for STD 0.15.0 at API revision 10, phases a1→a2→a3→b→c1→c2, notifier 0.9.0
+  after the tag. Docs only; no code changed.
+- **As recommended (13).** Merge keeps the old entry's id (B); provenance rules plus a per-field
+  flip; no state change to the old row; a removed label clears only `explicit_label` values,
+  existing URL/icon/group/sort keys included; a removed `.health` label keeps the on/off;
+  `notifier_wins` deprecated in 0.15.0; icon backfill to `ui_edit` when it differs from the derived
+  icon; notices + Settings badge, no dashboard marker; renames in scope; no undo, `snapshot` kept;
+  label-owned values not exported; badge from day one; an invalid label 400s the whole register.
+- **Changed from the recommendation: Q8, a separate duplicates threshold.** `duplicate_stale_minutes`,
+  default 30, instead of reusing `stale_after_minutes` (5). An old entry that reported a non-`running`
+  status still counts at once; only a silently quiet one waits. Why: a notifier restart or host
+  reboot makes rows quiet for a few minutes without anything moving, and a 5-minute trigger would
+  offer merges for those (fewer false positives during restarts).
+- **Changed from the recommendation: Q14, one feature flag per field.** Each rev-10 register key
+  has its own `/api/v1/meta` flag named after the key, instead of one `label_settings`. Why: the
+  notifier gates (and, on a 400, rejects) exactly one key, and a later STD can add or retire one
+  field without touching the rest. **Consequence:** null-clearing of the *existing* label keys
+  (`internalurl`, `externalurl`, `image_icon`, `group_name`, `sort_priority`, the two toggles) has no
+  new key to hang on, so it gets its own flag `label_clear`; the notifier sends those nulls only to
+  an STD that advertises it. A new key's own flag also covers its null (it ships with the semantics).
+- **Friendly name (new, operator).** Nullable `service_entry.friendly_name` with
+  `friendly_name_source` provenance; set in Add/Edit, the management API and MCP, and by the label
+  `dockernotifier.std.friendly_name` (rev 10, flag `friendly_name`). Display only: the three views,
+  the detail panel, sort and search (search also matches `container_name`), HA device name and MQTT
+  `name`/`entry_name`. Identity, register key, move matching and every id are unchanged; duplicates
+  allowed (`find_duplicate` untouched). Export follows the provenance rule. Phase a3 (label in b).
+- **Design calls by Claude (not the operator's; to confirm).** Setting name/range 5-1440/env
+  `DUPLICATE_STALE_MINUTES`, env > UI > settings.yml > default like the backup settings, placed in
+  Settings → Duplicates; a throttled re-check on later registers of a match-less row (once per entry
+  per threshold) so a silent old row is found without a background job; flag names = payload keys;
+  friendly name max 128 (= `container_name`, not ~100), control characters refused; API keeps `name`
+  = `container_name` and adds `friendly_name` + `display_name`; MQTT gains an additive
+  `container_name`; the "show host on same names" rule uses the display name; an identical
+  label-owned friendly name is medium move evidence; Ports, stream link offers and audit keep
+  `container_name`; friendly name split into its own phase a3 because a2 was already full.
+
+---
+
 ## 2026-12-13 — Container check honours Docker's healthcheck (GitHub #102, API revision 9)
 
 - **Decisions (operator, final).** (1) `running` + `unhealthy` fails the Container check, so the entry is

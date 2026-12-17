@@ -213,7 +213,7 @@ rule come from the `code-checkin-and-pr` snippet above. Project extension:
 ## Build Status
 
 Current shipped release: **v0.14.0** (latest tag on `main`, once cut).
-In flight: nothing on `dev` (the moves/label-settings design, now 0.15.0 at API revision 10, awaits operator answers; notifier 0.8.0 `docker_health` follows this release).
+In flight: nothing on `dev` (the 0.15.0 moves/label-settings/friendly-name design at API revision 10 is approved, phase prompts next).
 
 > Keep this to the two lines above; CHANGELOG and git tags are the record
 > of what shipped. Update them on each release / when work starts on `dev`.
