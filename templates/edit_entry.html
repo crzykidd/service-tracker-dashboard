@@ -109,7 +109,7 @@
           </div>
 
           <select name="group_id_existing" id="group_id_existing" class="form-input">
-            <option value="">-- Select Group --</option>
+            <option value="">-- No group --</option>
             {% for group in groups %}
             <option value="{{ group.id }}" {% if (form is not none and form.get('group_id_existing') == group.id|string) or (form is none and entry.group_id == group.id) %}selected{% endif %}>
               {{ group.group_name }}

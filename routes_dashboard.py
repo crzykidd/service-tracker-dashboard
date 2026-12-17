@@ -55,6 +55,7 @@ import jobs
 import mgmt_serializers
 import notify
 import ports
+import provenance
 import registry_client
 import restore_staging
 import settings_sections
@@ -1192,6 +1193,7 @@ def save_groups():
                 # detached so no dangling group_id is left behind.
                 for e in r['group'].services:
                     e.group_id = None
+                    e.group_source = None       # back to auto: a label may group it again
                 db.session.delete(r['group'])
                 deleted += 1
         changed = [r for r in rows if not r['delete'] and (
@@ -1286,6 +1288,7 @@ def add_entry():
         if icon_error:
             flash('Invalid icon name: use letters, numbers, dots, dashes and underscores only.', 'danger')
             return render_error()
+        icon_typed = bool(image_icon)       # typed by the operator, not fetched from the name below
 
         basic_errors = entry_rules.validate_basic(container_name, host, description)
         if any(e['field'] == 'name' and 'required' in e['message'] for e in basic_errors):
@@ -1353,6 +1356,14 @@ def add_entry():
             image_icon=image_icon,
             image_repo_url=image_repo_url,
             sort_priority=sort_priority,
+            # Provenance (PRD 8.7): what the operator typed is theirs (`ui_edit`), so a label
+            # never overwrites it once the notifier adopts this entry. An icon fetched from
+            # the name is auto.
+            description_source=provenance.UI_EDIT if description else None,
+            group_source=provenance.UI_EDIT if group_obj else None,
+            image_icon_source=provenance.UI_EDIT if icon_typed else None,
+            image_repo_url_source=provenance.UI_EDIT if image_repo_url else None,
+            sort_priority_source=provenance.UI_EDIT if sort_priority is not None else None,
             is_static=is_static,
             ha_publish='ha_publish' in request.form,
         )
@@ -1493,7 +1504,7 @@ def edit_entry(id):
             # Host is optional for manual entries (stream entries never have one).
             entry.host = None if entry.is_stream else (new_host or None)
             if 'description' in request.form:
-                entry.description = request.form.get('description', '').strip()[:255] or None
+                provenance.set_ui(entry, 'description', request.form.get('description', '').strip()[:255] or None)
         else:
             entry.host = new_host
         new_name = request.form.get('container_name', '').strip()
@@ -1501,7 +1512,7 @@ def edit_entry(id):
             entry.name_source = NAME_SOURCE_UI_EDIT     # snapshots no longer write the name
         entry.container_name = new_name
         if 'image_repo_url' in request.form:
-            entry.image_repo_url = new_repo_url
+            provenance.set_ui(entry, 'image_repo_url', new_repo_url)
 
         # URL provenance: setting a URL via UI marks it ui_edit (highest
         # precedence, the synthesizer won't touch it). Clearing the URL
@@ -1528,40 +1539,35 @@ def edit_entry(id):
             # Unlocked: the container state was frozen, so re-evaluate it now.
             entry.container_check.last_checked_at = None
 
-        entry.sort_priority, sort_error = entry_rules.parse_sort_priority(request.form.get('sort_priority', ''))
+        new_sort, sort_error = entry_rules.parse_sort_priority(request.form.get('sort_priority', ''))
         if sort_error:
             flash("Sort priority must be a number.", "warning")
+        else:
+            provenance.set_ui(entry, 'sort_priority', new_sort)
 
         # === GROUP HANDLING ===
+        # An operator choice (PRD 8.7): picking a group, or "No group", is `ui_edit` and a label
+        # never moves the entry afterwards. A form that names no group at all (or a blank new
+        # name) changes nothing, so saving the page unchanged records no provenance.
         group_mode = request.form.get('group_mode')
-
-
-        group = None
-
+        new_group_id = entry.group_id
         if group_mode == 'existing':
             group_id = request.form.get('group_id_existing')
             if group_id:
-                group = db.session.get(Group, int(group_id))  # safely cast to int
-
+                try:
+                    group = db.session.get(Group, int(group_id))
+                except ValueError:
+                    group = None
+                if group:
+                    new_group_id = group.id
+            else:
+                new_group_id = None         # "No group": stays ungrouped (stored as ui_edit)
         elif group_mode == 'new':
             group_name = request.form.get('group_name_new', '').strip()
             if group_name:
-                group = Group.query.filter_by(group_name=group_name).first()
-                if not group:
-                    group = Group(group_name=group_name)
-                    db.session.add(group)
-                    db.session.commit()
-
-        # fallback if none found
-        if not group:
-            group = Group.query.filter_by(group_name="zz_none").first()
-            if not group:
-                group = Group(group_name="zz_none")
-                db.session.add(group)
-                db.session.commit()
-
-        entry.group_id = group.id
-        entry.group_name = group.group_name
+                new_group_id = entry_rules.get_or_create_group(group_name).id
+        provenance.set_ui(entry, 'group_id', new_group_id, source_field='group_source',
+                          clear_to_auto=False)
 
         # === ICON ===
         raw_icon = request.form.get('image_icon', '').strip()
@@ -1569,12 +1575,13 @@ def edit_entry(id):
         if raw_icon:
             safe_icon = safe_icon_filename(raw_icon)
             if safe_icon:
-                entry.image_icon = safe_icon
+                provenance.set_ui(entry, 'image_icon', safe_icon)
             else:
                 icon_ok = False
                 flash('Invalid icon name: icon not changed. Use letters, numbers, dots, dashes and underscores only.', 'warning')
         else:
-            entry.image_icon = ''
+            # Cleared: back to auto (the next register refills it from the label or the image).
+            provenance.set_ui(entry, 'image_icon', '')
         icon_path = icon_path_in_dir(image_dir, entry.image_icon) if (icon_ok and entry.image_icon) else None
         if not icon_ok:
             pass
@@ -1629,7 +1636,13 @@ def edit_entry(id):
                 entry.widget_id = widget.id
 
         if image_update_values is not None:
-            entry.image_update_policy, entry.image_update_scope, entry.image_tag_pattern = image_update_values
+            policy, scope, pattern = image_update_values
+            # Back to the default (auto policy, no scope or pattern) is auto; anything else is
+            # the operator's.
+            if provenance.set_ui(entry, 'image_update_policy', policy) and policy == 'auto':
+                entry.image_update_policy_source = None
+            provenance.set_ui(entry, 'image_update_scope', scope)
+            provenance.set_ui(entry, 'image_tag_pattern', pattern)
             image_update.recompute_entry(entry)      # from the stored reference row: no network
 
         entry.last_updated = datetime.now()

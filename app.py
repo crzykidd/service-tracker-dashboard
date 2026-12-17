@@ -147,6 +147,13 @@ def create_app():
             f"{sorted(_valid_ownership_modes)}."
         )
         app.config['register_field_ownership'] = "user_wins"
+    elif ownership_mode == "notifier_wins":
+        logger.warning(
+            "⚠️ register_field_ownership=notifier_wins is deprecated (0.15.0) and will be "
+            "removed in a later minor. Every operator edit now carries per-field provenance: "
+            "an edit made in the UI or the API is kept, and a label drives only fields nobody "
+            "edited. Remove the setting (or set 'user_wins') to adopt that behaviour."
+        )
 
     logger.info("⚙️ Flask config (from settings):")
     for k in settings:

@@ -41,6 +41,7 @@ import jobs
 import mgmt_openapi
 import notify
 import ports
+import provenance
 import routes_api
 import settings_loader
 import settings_store
@@ -662,6 +663,12 @@ def create_entry():
             externalurl_source=synthesizer.SOURCE_UI_EDIT if externalurl else None,
             last_updated=datetime.now(), group_id=group.id if group else None,
             image_icon=icon, image_repo_url=image_repo_url, sort_priority=data.sort_priority,
+            # Provenance (PRD 8.7): API-set values are operator values, as in the UI.
+            description_source=provenance.UI_EDIT if description else None,
+            group_source=provenance.UI_EDIT if group else None,
+            image_icon_source=provenance.UI_EDIT if icon else None,
+            image_repo_url_source=provenance.UI_EDIT if image_repo_url else None,
+            sort_priority_source=provenance.UI_EDIT if data.sort_priority is not None else None,
             is_static=data.locked, ha_publish=data.ha_publish,
         )
         ensure_url_checks(entry)
@@ -780,9 +787,13 @@ def patch_entry(id):
         if "host" in sent:
             entry.host = new_host
         if "description" in sent:
-            entry.description = new_description
+            provenance.set_ui(entry, "description", new_description)
         if "group" in sent:
-            entry.group = entry_rules.get_or_create_group(group_name) if group_name else None
+            group = entry_rules.get_or_create_group(group_name) if group_name else None
+            # "No group" is an operator choice too (kept ungrouped, `ui_edit`).
+            if provenance.set_ui(entry, "group_id", group.id if group else None,
+                                 source_field="group_source", clear_to_auto=False):
+                entry.group = group         # keep the loaded relationship in step (audit diff)
         if new_urls:
             ensure_url_checks(entry)
         for which, value in new_urls.items():
@@ -790,18 +801,19 @@ def patch_entry(id):
                 # A changed URL is a new target: re-check it at the next tick.
                 entry.url_check(which).last_checked_at = None
         if "icon" in sent:
-            entry.image_icon = icon or ""
+            provenance.set_ui(entry, "image_icon", icon or "")
         if "image_repo_url" in sent:
-            entry.image_repo_url = new_repo_url
+            provenance.set_ui(entry, "image_repo_url", new_repo_url)
         if "sort_priority" in sent:
-            entry.sort_priority = data.sort_priority
+            provenance.set_ui(entry, "sort_priority", data.sort_priority)
         if image_update_sent:
             if "image_update_policy" in sent:
-                entry.image_update_policy = new_policy
+                if provenance.set_ui(entry, "image_update_policy", new_policy) and new_policy == "auto":
+                    entry.image_update_policy_source = None     # back to the default is auto
             if "image_update_scope" in sent:
-                entry.image_update_scope = new_scope
+                provenance.set_ui(entry, "image_update_scope", new_scope)
             if "image_tag_pattern" in sent:
-                entry.image_tag_pattern = new_pattern
+                provenance.set_ui(entry, "image_tag_pattern", new_pattern)
             # Local recompute from the stored reference row: no registry call.
             image_update.recompute_entry(entry)
         if "ha_publish" in sent and data.ha_publish is not None:
@@ -1215,6 +1227,7 @@ def delete_group(id):
                               {"id": id, "entry_count": len(active)})
         for e in group.services:
             e.group_id = None
+            e.group_source = None       # back to auto: a label may group it again
         name = group.group_name
         db.session.delete(group)
         db.session.commit()

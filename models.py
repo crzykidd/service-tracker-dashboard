@@ -167,6 +167,19 @@ class ServiceEntry(db.Model):
     internalurl_source = db.Column(db.String(20), nullable=True)
     externalurl_source = db.Column(db.String(20), nullable=True)
 
+    # Per-field provenance (v0.15.0, PRD 5.15 / 8.7). Who last set each operator-settable
+    # field register can also write: 'ui_edit' (UI or management API; never overwritten by a
+    # label or an auto value), 'explicit_label' (a Docker label; a label may rewrite it), or
+    # NULL (auto: derived icon, default, nobody chose). See provenance.py for the rules.
+    image_icon_source = db.Column(db.String(16), nullable=True)
+    group_source = db.Column(db.String(16), nullable=True)
+    sort_priority_source = db.Column(db.String(16), nullable=True)
+    description_source = db.Column(db.String(16), nullable=True)
+    image_repo_url_source = db.Column(db.String(16), nullable=True)
+    image_update_policy_source = db.Column(db.String(16), nullable=True)
+    image_update_scope_source = db.Column(db.String(16), nullable=True)
+    image_tag_pattern_source = db.Column(db.String(16), nullable=True)
+
     # Soft delete (v0.6.9). NULL = active; a timestamp = deleted at that
     # moment and recoverable from Settings -> Deleted until the purge job
     # (deleted_retention_days) hard-deletes it. Naive local time, like
@@ -516,6 +529,10 @@ class HealthCheck(db.Model):
     timeout_seconds = db.Column(db.Integer, nullable=True)
     verify_tls = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
     enabled = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # Provenance of `enabled` and of the probe settings (mode, interval, timeout, verify_tls,
+    # cert_min_days) on the two URL checks (v0.15.0; see provenance.py). NULL = auto.
+    enabled_source = db.Column(db.String(16), nullable=True)
+    settings_source = db.Column(db.String(16), nullable=True)
     # DNS checks only (v0.9.0; NULL on every other type). `target` is the DNS
     # server (an IP literal, optional port); these describe the query and the
     # expected reply. A blank expected_rcode means NOERROR, a blank

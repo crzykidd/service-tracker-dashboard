@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A register no longer overwrites what you set in the UI.** The icon you pick on an entry's Edit page, and an on/off choice you make for the Internal or External URL check, used to be replaced by the next notifier register (the icon every time, the toggle whenever a label carried one). Now a UI or API edit always wins: the icon derived from the image only fills an icon nobody chose, and a `...health` label only drives a check you have not toggled. Description, repository link, image-update settings and check settings you set are recorded the same way, ready for the labels that will carry them.
+- **A register that omits `networks`, `exposed_ports` or `published_ports` no longer clears them.** An absent key now leaves the stored value alone (an explicit `[]` still clears it).
+- **"No group" sticks.** The Edit page's group list now starts with **No group**; an entry you leave ungrouped there stays ungrouped when the container's `group_name` label registers. Saving the Edit page without touching the group no longer moves an ungrouped entry into a hidden `zz_none` group.
+
+### Changed
+
+- **A label now moves a group or sort priority it set itself.** Under `register_field_ownership: user_wins` (the default) a group or sort priority that came from a label follows that label when it changes; one you set in the UI or API is still never overwritten. Before, the first value stuck even when it came from a label.
+- **Adopted manual entries keep their settings.** When the notifier adopts an entry you added by hand, the icon, group, sort priority and check toggles you set stay; labels used to overwrite them.
+- **Upgrading keeps your edits protected.** A migration records which existing values are yours (a group or sort priority that differs from what the notifier reported, an icon that differs from the one derived from the image, a description, repository link, image-update setting or non-default check setting). A label-set icon cannot be told apart from your own, so one set by an `icon` label is kept as if you chose it; use the entry's Edit page to change it.
+
+### Deprecated
+
+- **`register_field_ownership: notifier_wins`** (env `REGISTER_FIELD_OWNERSHIP`). It still lets a label beat a UI edit for group and sort priority, but logs a warning at startup and will be removed in a later release. Use the default, `user_wins`.
+
 ## [0.14.0] — 2026-12-13
 
 ### Added

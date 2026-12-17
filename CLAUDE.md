@@ -213,7 +213,7 @@ rule come from the `code-checkin-and-pr` snippet above. Project extension:
 ## Build Status
 
 Current shipped release: **v0.14.0** (latest tag on `main`, once cut).
-In flight: nothing on `dev` (the 0.15.0 moves/label-settings/friendly-name design at API revision 10 is approved, phase prompts next).
+In flight: 0.15.0 (moves/label-settings/friendly-name design at API revision 10, phases a1-c2 in `prompts/`); phase a1 (provenance core) is on `dev`.
 
 > Keep this to the two lines above; CHANGELOG and git tags are the record
 > of what shipped. Update them on each release / when work starts on `dev`.
@@ -390,6 +390,13 @@ rule as register: STD ships a schema change before any sidecar sends it.
   `externalurl`. The UI edit handler writes `ui_edit`. Never
   invert this ordering; it's the contract operators rely on to
   protect their UI edits from being clobbered.
+- **Per-field provenance (0.15.0) generalises it.** The icon, group, sort
+  priority, description, image repo link, image-update settings and the URL
+  checks' `enabled` / settings each carry `<field>_source` (`ui_edit`,
+  `explicit_label`, NULL). Go through `provenance.py`: a UI/API write uses
+  `set_ui` (marks only a real change), a label writes only when the source is
+  not `ui_edit`, an auto value only when it is NULL. Detect "absent" with
+  `payload.model_fields_set`, never `key in canonical` (the dump has every key).
 
 ## Module Layout
 
@@ -447,6 +454,9 @@ routes_import.py    ← Settings import routes on `dashboard_bp` (upload, previe
 backups.py          ← backup settings (env > UI > settings.yml > default), snapshot/export runs,
                       per-kind retention, file list + confined `resolve_file`; run functions record
                       `backup_last_runs`
+provenance.py       ← pure per-field provenance rules (`ui_edit` > `explicit_label` > auto): `label_may_write`,
+                      `auto_may_write`, `set_ui` (change-only UI/API writes); used by register, the Add/Edit
+                      pages, the management API and `check_form`; `<field>_source` columns, PRD 5.15 / 26.1
 image_update_ui.py  ← read-only view helpers for the image update badge, details line and Check now
                       (Jinja globals `image_update_info`, `image_updates_enabled`); reads stored state only
 widget_rules.py     ← widget plugin discovery + validation for the management API

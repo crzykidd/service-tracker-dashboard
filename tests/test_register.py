@@ -151,9 +151,15 @@ def _group_name(app):
         return db.session.get(Group, e.group_id).group_name if e.group_id else None
 
 
-def test_user_wins_preserves_existing_group_and_priority(app, register):
+def test_user_wins_preserves_ui_edited_group_and_priority(app, register):
     app.config["register_field_ownership"] = "user_wins"
     register(group_name="first", sort_priority=1)
+    with app.app_context():
+        e = _entry()
+        # The operator edits both (UI/API writes record `ui_edit`; see tests/test_provenance.py).
+        e.group_id = Group.query.filter_by(group_name="first").one().id
+        e.group_source = e.sort_priority_source = "ui_edit"
+        db.session.commit()
     register(group_name="second", sort_priority=2)
     assert _group_name(app) == "first"
     with app.app_context():
@@ -162,6 +168,16 @@ def test_user_wins_preserves_existing_group_and_priority(app, register):
         # The notifier's latest report is still captured.
         assert e.notifier_reported_group_name == "second"
         assert e.notifier_reported_sort_priority == 2
+
+
+def test_user_wins_lets_a_label_follow_the_label(app, register):
+    """A value the label set (nobody edited it) follows the label (provenance, 0.15.0)."""
+    app.config["register_field_ownership"] = "user_wins"
+    register(group_name="first", sort_priority=1)
+    register(group_name="second", sort_priority=2)
+    assert _group_name(app) == "second"
+    with app.app_context():
+        assert _entry().sort_priority == 2
 
 
 def test_notifier_wins_overwrites_group_and_priority(app, register):

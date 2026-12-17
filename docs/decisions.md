@@ -5,6 +5,32 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-17 — 0.15.0 phase a1 (provenance core): calls made while building
+
+- **Group on the Edit page.** The old handler fell back to a real group named `zz_none` whenever no
+  group was picked, so "no group" was never stored as NULL. Now: group list blank choice
+  "-- No group --" (existing mode) stores NULL with `ui_edit` (design §3.3 rule 6); a form with no
+  group mode, or "Add New" with a blank name, changes nothing. Existing entries already in
+  `zz_none` stay there (backfilled `ui_edit`).
+- **Label group/sort now follow the label (user_wins).** A value whose source is `explicit_label` is
+  rewritten by the next label; before, the first value stuck for ever. This is the design's intent
+  ("a label can own a value without freezing it") and a visible change, in the CHANGELOG.
+- **Edit page sort priority on a bad number** now leaves the stored value alone (it used to set it
+  to NULL while flashing the warning).
+- **Add page icon.** A typed icon is `ui_edit`; an icon fetched from the entry name is auto (NULL),
+  so adoption by the notifier can still replace it with the image-derived one. Other Add-page
+  values that are set are `ui_edit`. (The design's backfill says "manual: ui_edit where set"; that
+  applies to existing rows, where typed and fetched cannot be told apart.)
+- **Image-update policy `auto` is "auto".** Setting the policy back to `auto` clears
+  `image_update_policy_source` rather than recording `ui_edit` (it is the default).
+- **Deleting a group** (Settings and `DELETE /groups/<id>`) resets its entries' `group_source` to
+  NULL: the group is gone, so the choice is void and a label may regroup them.
+- **Not done in a1, left to a2:** the importer still writes values without recording `ui_edit`; stream
+  snapshots and link offers write no provenance. `model_fields_set` is passed to `upsert_service` as
+  an optional `fields_set` (None = every key counts as sent, for plain-dict callers).
+
+---
+
 ## 2026-12-17 — 0.15.0 moves and label settings: operator decisions, and friendly name
 
 - **Record.** The operator answered all 15 open questions of

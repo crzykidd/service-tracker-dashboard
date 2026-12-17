@@ -129,6 +129,7 @@
 | 0.119   | 2026-12-11 | v0.13.5 released: the Home Assistant `update` entity fix (§17.4, GitHub #100), drag-and-drop group order (§19.6) and "Keep me signed in (private device)" with revocation on password change, deactivation or deletion (§3.1). No schema, API revision or register wire-contract change. |
 | 0.120   | 2026-12-13 | API revision 9 (unreleased, GitHub #102): the Container check follows Docker's healthcheck. §13.8 (`docker_health` from the notifier, per-entry `use_docker_health` switch, `unhealthy` fails the check, as-built note), new §5.14 (migration `c8e4a1d7f293`), §18.1 revision 9 row; the 0.14.0 moves/label-settings design moves to revision 10. Register contract: optional `docker_health`, feature `docker_health`; the notifier sends it from 0.8.0. |
 | 0.121   | 2026-12-13 | v0.14.0 released: the Container check follows Docker's healthcheck (§13.8, §5.14, GitHub #102) and API revision 9 (§18.1, feature `docker_health`); dependency bumps (cryptography 51.0.1, httpx 0.29.0, markdown 3.11.4). The notifier sends `docker_health` from 0.8.0. |
+| 0.122   | 2026-12-17 | 0.15.0 phase a1 (`prov-01`; design `docs/design/2026-11-22-moves-and-label-settings.md`), on `dev`, unreleased: per-field provenance. New §5.15 (migration `d2a7f5c9e641`: `<field>_source` columns on `service_entry` and `health_check`, with the backfill), §8.7 generalised from URLs to every provenance field (rules, the `provenance.py` helper, "No group", `register_field_ownership: notifier_wins` deprecated), new §26 (the 0.15.0 section; §26.1 delivered so far). Register fixes: the icon and the URL-check toggles are no longer overwritten, group and sort follow provenance, absent `networks` / `exposed_ports` / `published_ports` no longer clear. No wire-contract change (API revision 10 comes with phase b). |
 
 ---
 
@@ -159,6 +160,7 @@
 23. [Open Questions](#23-open-questions)
 24. [v0.12.0 — Image update check (Delivered)](#24-v0120--image-update-check-delivered)
 25. [Ports in use (Unreleased)](#25-ports-in-use-unreleased)
+26. [v0.15.0 — Provenance, moves and label settings (In progress)](#26-v0150--provenance-moves-and-label-settings-in-progress)
 
 ---
 
@@ -629,6 +631,26 @@ observation, overwritten on register, no UI editing, not exported) and
 `health_check.use_docker_health` (Boolean, NOT NULL, server default true; operator-owned, only
 meaningful on the Container check; part of `to_config()` and the export `checks`). Semantics in §13.8.
 
+### 5.15 Field provenance (migration `d2a7f5c9e641`)
+
+Plain nullable `String(16)` columns, no foreign keys (no index needed). Values: `ui_edit`,
+`explicit_label`, NULL (auto). Semantics in §8.7 and §26.1.
+
+- `service_entry`: `image_icon_source`, `group_source`, `sort_priority_source`, `description_source`,
+  `image_repo_url_source`, `image_update_policy_source`, `image_update_scope_source`,
+  `image_tag_pattern_source`. (`internalurl_source` / `externalurl_source` predate them, §5.4;
+  `name_source` governs a stream entry's name only.)
+- `health_check`: `enabled_source` and `settings_source` (mode, interval, timeout, verify TLS and
+  certificate days travel as one unit). Used on the two URL checks only.
+
+The migration backfills so nothing already set loses protection: description, repo link and the
+three image-update settings are `ui_edit` where they hold a value (register never wrote them); a
+Docker entry's group and sort are `explicit_label` when equal to `notifier_reported_*` and
+`ui_edit` otherwise (also when nothing was reported); a Docker entry's icon is `ui_edit` when it
+differs from the icon derived from the image name (a label-set icon cannot be told apart), else
+NULL; manual and stream entries are `ui_edit` where a value is set; `settings_source` is `ui_edit`
+where a URL check has a non-default setting; `enabled_source` stays NULL.
+
 ---
 
 ## 6. Historical Baseline: State at v0.4.14
@@ -946,10 +968,16 @@ Writers and ordering (later beats earlier):
   `"ui_edit"` or `"explicit_label"`.
 - NULL is overwritten by anything.
 
-The existing `register_field_ownership` setting (v0.5.0) governs
-`group_name` and `sort_priority` only — it's not what protects URL
+The existing `register_field_ownership` setting (v0.5.0) governed
+`group_name` and `sort_priority` only — it was not what protects URL
 edits. URL provenance is the v0.6.0 mechanism for that, scoped to
 URLs and aware of the synthesizer.
+
+**Generalised in 0.15.0 (§26.1).** The same idea now covers every operator-settable field register
+can also write: the icon, group, sort priority, description, image repository link, the three
+image-update settings and the URL checks' toggle and settings (§5.15). One pure helper,
+`provenance.py`, holds the rules; register, the Add and Edit pages, the management API and
+`check_form` all use it.
 
 ### 8.8 Per-interpreter settings
 
@@ -4393,3 +4421,46 @@ conflict is and that exposed-only ports are not bound on the host.
 Ports parsed from URLs that do not point at a container's own address; remembering the last-known ports of stopped
 containers (both in `docs/FUTURE.md`); the real listening ports of host-network and macvlan/ipvlan containers
 (only the image's declared ports are known).
+
+---
+
+## 26. v0.15.0 — Provenance, moves and label settings (In progress)
+
+Design: `docs/design/2026-11-22-moves-and-label-settings.md` (approved 2026-12-17). Phases a1, a2,
+a3, b, c1, c2; the release is 0.15.0 at API revision 10. This section grows as the phases land;
+only the delivered ones are described here.
+
+### 26.1 Provenance core (phase a1, delivered on `dev`)
+
+Every provenance field carries a `<field>_source` (§5.15): `ui_edit` > `explicit_label` > NULL (auto).
+URLs keep `synthesized` between the last two (§8.7).
+
+1. **A UI or management-API edit wins.** The Add and Edit pages, `POST` / `PATCH /api/v1/entries`
+   and the URL-check forms and API record `ui_edit`, **only for a value that actually changed**
+   (saving the Edit page unchanged records nothing). Clearing a value returns it to auto (source
+   NULL); the one exception is the group, where "No group" (the blank choice on the Edit page,
+   `"group": null` in the API) is stored as NULL with `ui_edit`, so a label no longer regroups an
+   entry the operator deliberately left ungrouped.
+2. **A label writes only when the source is not `ui_edit`** and records `explicit_label`; a later
+   label may rewrite it. Register does this for the icon (`image_icon`), group (`group_name`), sort
+   priority and the toggles `internal_health_check_enabled` / `external_health_check_enabled`.
+3. **An auto value** (the icon derived from the image name; the default off toggle of a new row)
+   writes only while the source is NULL. A new row's absent toggle records source NULL, not
+   `explicit_label`: nobody chose it.
+4. **Absent means leave alone.** Register tells absent from null with the payload's
+   `model_fields_set`; `networks`, `exposed_ports` and `published_ports` omitted from a payload no
+   longer clear the stored values (they used to), while an explicit `[]` or null still replaces
+   them. An explicit null on a label field is still "nothing to say" in this phase; clearing a
+   removed label is phase b (API revision 10).
+5. **Adopted manual entries keep their settings.** What the operator typed on the Add page is
+   `ui_edit` (an icon fetched from the name is auto), so when the notifier adopts the entry a
+   label no longer overwrites its toggles, icon, group or sort priority (a behaviour change).
+6. **`register_field_ownership`**: `user_wins` (the default) is the rules above. `notifier_wins` keeps
+   its old effect on group and sort (the label beats a UI edit, recorded as `explicit_label`) and
+   logs a deprecation warning at startup; it is removed in a later minor. Deleting a group sets its
+   entries' `group_source` back to NULL.
+
+Not in this phase (later phases of the design): the Edit-page badges and Reset, `sources` and
+`reset` in the management API, export and import rules (a2, so an imported value is not yet
+recorded as `ui_edit`); friendly name (a3); the new register fields and null clearing (b);
+duplicate detection and merge (c1, c2).

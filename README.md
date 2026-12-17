@@ -265,7 +265,7 @@ masked.
 | `health_raw_hours` | `HEALTH_RAW_HOURS` | `24` | Hours every check result is kept individually. After that, successes are merged per unbroken run per hour (hourly job at :05); failures are kept. |
 | `health_history_days` | `HEALTH_HISTORY_DAYS` | `7` | Days of check history kept (hourly job at :03). |
 | `stale_after_minutes` | `STALE_AFTER_MINUTES` | `5` | Minutes without a notifier update before a Docker entry is flagged stale and its container check fails. Manual, locked and stream entries are never stale. |
-| `register_field_ownership` | `REGISTER_FIELD_OWNERSHIP` | `user_wins` | Who wins on `group_name` and `sort_priority`: `user_wins` keeps your UI edits, `notifier_wins` overwrites them. An invalid value falls back to `user_wins` with a warning. See [docs/register-api.md](docs/register-api.md#field-ownership-user_wins-vs-notifier_wins). |
+| `register_field_ownership` | `REGISTER_FIELD_OWNERSHIP` | `user_wins` | Who wins on `group_name` and `sort_priority`: `user_wins` keeps your UI edits, `notifier_wins` (deprecated in 0.15.0, logs a warning, will be removed) lets the label overwrite them. An invalid value falls back to `user_wins` with a warning. See [docs/register-api.md](docs/register-api.md#field-ownership-user_wins-vs-notifier_wins). |
 | `tile_show_host` | `TILE_SHOW_HOST` | `duplicates` | Host under the name on Tiled tiles and after it on Compact rows: `duplicates` (only when the same name exists on another host), `always` or `never`. |
 | `widget_background_reload` | `WIDGET_BACKGROUND_RELOAD` | `900` | Seconds between widget data refreshes. |
 | `widget_value_retention_days` | `WIDGET_VALUE_RETENTION_DAYS` | `30` | Days of widget history kept (daily job at 00:15). |
@@ -377,8 +377,11 @@ labels:
   (Traefik, Dockflare, ...). In **Settings → Docker** you mark each observed layer
   internal, external or neither (per host if needed), and STD fills the URLs. A URL you
   type in the UI always wins, then a label, then a synthesized value.
-- **Your edits stick.** With the default `register_field_ownership: user_wins`, a group
-  or sort priority you set in the UI is not overwritten.
+- **Your edits stick.** Anything you set in the UI or the management API (icon, group
+  including "No group", sort priority, the Internal/External check toggles and settings,
+  description, repository link) is never overwritten by a register or a label; a value that came
+  from a label follows that label. `register_field_ownership: notifier_wins` (labels beat
+  your edits) is deprecated and will be removed.
 - **Lock (ignore notifier updates)** on an entry's Edit page stops register from
   touching it.
 - A container that stops reporting for `stale_after_minutes` is flagged **stale**, and

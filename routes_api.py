@@ -30,6 +30,7 @@ from pydantic import ValidationError
 
 import image_update
 import jobs
+import provenance
 import synthesizer
 from extensions import csrf, db
 from image_utils import parse_bool, resolve_image_metadata
@@ -105,13 +106,18 @@ def _check_bearer_auth(endpoint_label):
     return response
 
 
-def upsert_service(canonical, app):
+def upsert_service(canonical, app, fields_set=None):
     """Apply a canonical register payload to the service_entry row
     for `(host, container_name)`. Returns `(body_dict, http_status)`.
 
     Caller is responsible for auth and for translating wire-format
     keys to canonical (the pydantic schema does this for
     /api/v1/register).
+
+    `fields_set` is the set of keys the producer actually sent
+    (`RegisterPayload.model_fields_set`): `canonical` (a `model_dump()`)
+    holds every key, so "absent" can only be told from "null" through it.
+    None means "treat every key as sent" (a caller with a plain dict).
 
     Concurrency
     -----------
@@ -138,17 +144,24 @@ def upsert_service(canonical, app):
 
     Field ownership
     ---------------
-    Notifier-owned fields (container_id, URLs, stack_name,
-    docker_status, docker_health, started_at, health-check toggles, image_*,
-    networks, exposed_ports, published_ports) are overwritten on
-    update whenever the payload carries them. networks/ports have
-    no ownership semantics — they're pure observation.
+    Observed fields (container_id, stack_name, docker_status,
+    docker_health, started_at, image_registry/owner/name/tag, networks,
+    exposed_ports, published_ports) are overwritten on update whenever
+    the payload carries them. networks/ports have no ownership
+    semantics — they're pure observation. A key the payload does not
+    carry (`fields_set`) leaves the stored value alone; an explicit
+    null or [] on networks/ports clears it.
 
-    User-overridable fields (group_name -> group_id, sort_priority)
-    are governed by the `register_field_ownership` setting:
-    - "user_wins" — existing non-NULL values are preserved on
-      update. New rows are written with whatever the payload says.
-    - "notifier_wins" — payload always wins.
+    Per-field provenance (v0.15.0, provenance.py): the icon, group,
+    sort priority and the two URL-check toggles each carry a
+    `<field>_source`. A label writes only when the source is not
+    `ui_edit` and records `explicit_label`; an auto value (the icon
+    derived from the image) writes only when the source is NULL. So an
+    operator's UI edit is never overwritten by register.
+
+    `register_field_ownership` (group and sort only): "user_wins"
+    (default) is the provenance rule above; "notifier_wins" (deprecated)
+    lets the label beat a UI edit, as before 0.15.0.
 
     Regardless of mode, the `notifier_reported_*` capture columns
     record what the notifier actually sent, so a future
@@ -193,6 +206,12 @@ def upsert_service(canonical, app):
     # create_app(); an invalid setting has already been replaced
     # with "user_wins" before any request hits this function.
     mode = app.config.get("register_field_ownership", "user_wins")
+
+    def sent(key):
+        return fields_set is None or key in fields_set
+
+    # An icon from the payload is a label; one fetched from the image name is auto.
+    icon_is_label = bool(canonical.get("image_icon")) and sent("image_icon")
 
     run_container_check = False
     nudge_image_check = False
@@ -291,10 +310,13 @@ def upsert_service(canonical, app):
             ensure_container_check(entry)
             for which in ("internal", "external"):
                 key = f"{which}_health_check_enabled"
-                if key in canonical:
-                    parsed = parse_bool(canonical[key])
-                    if parsed is not None:
-                        entry.url_check(which).enabled = parsed
+                if sent(key):
+                    parsed = parse_bool(canonical.get(key))
+                    check = entry.url_check(which)
+                    # A UI choice for the toggle is never overwritten by a label.
+                    if parsed is not None and provenance.label_may_write(check.enabled_source):
+                        check.enabled = parsed
+                        check.enabled_source = provenance.EXPLICIT_LABEL
 
             if image_meta["registry"]:
                 entry.image_registry = image_meta["registry"]
@@ -303,7 +325,12 @@ def upsert_service(canonical, app):
             if image_meta["image_name"]:
                 entry.image_name = image_meta["image_name"]
             if image_meta["image_icon"]:
-                entry.image_icon = image_meta["image_icon"]
+                if icon_is_label:
+                    if provenance.label_may_write(entry.image_icon_source):
+                        entry.image_icon = image_meta["image_icon"]
+                        entry.image_icon_source = provenance.EXPLICIT_LABEL
+                elif provenance.auto_may_write(entry.image_icon_source):
+                    entry.image_icon = image_meta["image_icon"]
             if image_meta["image_tag"]:
                 entry.image_tag = image_meta["image_tag"]
             if canonical.get("image_name"):
@@ -315,25 +342,29 @@ def upsert_service(canonical, app):
             # `key in canonical` (rather than a truthy check) so the
             # notifier can explicitly clear a previously-reported list
             # by sending [] or null.
-            if "networks" in canonical:
+            if sent("networks"):
                 entry.networks = canonical["networks"]
-            if "exposed_ports" in canonical:
+            if sent("exposed_ports"):
                 entry.exposed_ports = canonical["exposed_ports"]
-            if "published_ports" in canonical:
+            if sent("published_ports"):
                 entry.published_ports = canonical["published_ports"]
 
-            # User-overridable fields. Always record what the notifier
-            # reported into the capture columns; whether the live
-            # column gets the new value depends on `mode`.
-            if "group_name" in canonical and canonical["group_name"] is not None:
+            # Group and sort priority are provenance fields. Always record what
+            # the notifier reported into the capture columns; the live column
+            # takes the label unless the operator set it (`notifier_wins`, deprecated,
+            # lets the label beat the operator as it did before 0.15.0). A null
+            # label is "nothing to say" here; clearing a removed label is a later phase.
+            if sent("group_name") and canonical.get("group_name") is not None:
                 entry.notifier_reported_group_name = canonical["group_name"]
-                if mode == "notifier_wins" or entry.group_id is None:
+                if mode == "notifier_wins" or provenance.label_may_write(entry.group_source):
                     entry.group_id = group_obj.id if group_obj else None
+                    entry.group_source = provenance.EXPLICIT_LABEL if group_obj else None
 
-            if "sort_priority" in canonical and canonical["sort_priority"] is not None:
+            if sent("sort_priority") and canonical.get("sort_priority") is not None:
                 entry.notifier_reported_sort_priority = canonical["sort_priority"]
-                if mode == "notifier_wins" or entry.sort_priority is None:
+                if mode == "notifier_wins" or provenance.label_may_write(entry.sort_priority_source):
                     entry.sort_priority = canonical["sort_priority"]
+                    entry.sort_priority_source = provenance.EXPLICIT_LABEL
         else:
             # New row — every field from the payload, plus the capture columns.
             now = datetime.now()
@@ -355,6 +386,7 @@ def upsert_service(canonical, app):
                 docker_status=canonical.get('docker_status'),
                 docker_health=canonical.get('docker_health'),
                 group_id=group_obj.id if group_obj else None,
+                group_source=provenance.EXPLICIT_LABEL if group_obj else None,
                 started_at=canonical.get('started_at'),
                 last_updated=now,
                 last_api_update=now,
@@ -362,9 +394,13 @@ def upsert_service(canonical, app):
                 image_owner=image_meta["owner"],
                 image_name=image_meta["image_name"],
                 image_icon=image_meta["image_icon"],
+                image_icon_source=(
+                    provenance.EXPLICIT_LABEL if icon_is_label and image_meta["image_icon"] else None),
                 image_tag=image_meta["image_tag"],
                 image_ref=image_meta.get("image_ref"),
                 sort_priority=canonical.get('sort_priority'),
+                sort_priority_source=(
+                    provenance.EXPLICIT_LABEL if canonical.get('sort_priority') is not None else None),
                 notifier_reported_group_name=canonical.get('group_name'),
                 notifier_reported_sort_priority=canonical.get('sort_priority'),
                 networks=canonical.get('networks'),
@@ -374,7 +410,14 @@ def upsert_service(canonical, app):
             ensure_url_checks(entry)
             ensure_container_check(entry)
             for which in ("internal", "external"):
-                entry.url_check(which).enabled = bool(parse_bool(canonical.get(f"{which}_health_check_enabled")))
+                # Only a toggle the payload carried is a label's choice; an absent one is the
+                # default (off) with no source, so nobody is recorded as having chosen it.
+                key = f"{which}_health_check_enabled"
+                parsed = parse_bool(canonical.get(key)) if sent(key) else None
+                check = entry.url_check(which)
+                check.enabled = bool(parsed)
+                if parsed is not None:
+                    check.enabled_source = provenance.EXPLICIT_LABEL
             db.session.add(entry)
             # Flush so entry.id is available for ServiceExposure FKs
             # before replace_exposures runs below.
@@ -441,5 +484,6 @@ def api_v1_register():
             logger.info(f"    {k}: {v}")
 
     canonical = payload.model_dump()
-    body, status = upsert_service(canonical, current_app._get_current_object())
+    body, status = upsert_service(canonical, current_app._get_current_object(),
+                                  fields_set=payload.model_fields_set)
     return jsonify(body), status

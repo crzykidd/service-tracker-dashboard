@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 
 import dns.rcode
 
+import provenance
 from checker import split_dns_server, split_host_port
 from models import (
     CHECK_KIND_CONTAINER,
@@ -40,6 +41,7 @@ from models import (
     DNS_DEFAULT_RCODE,
     DNS_DEFAULT_RECORD_TYPE,
     DNS_RECORD_TYPES,
+    URL_CHECK_KINDS,
     HealthCheck,
     ensure_url_checks,
 )
@@ -509,7 +511,25 @@ def _signature(check):
             check.dns_expected_answer, check.cert_min_days)
 
 
+def _settings_tuple(check):
+    return (check.mode, check.interval_seconds, check.timeout_seconds, check.verify_tls,
+            check.cert_min_days)
+
+
 def _assign(check, row):
+    before_enabled, before_settings = check.enabled, _settings_tuple(check)
+    _assign_values(check, row)
+    # Provenance (PRD 8.7): an operator change to a URL check's toggle or its probe settings is
+    # `ui_edit`, so a label no longer overwrites it. Only a real change counts, so saving a form
+    # unchanged records nothing. Service checks have no label and carry no provenance.
+    if check.kind in URL_CHECK_KINDS:
+        if check.enabled != before_enabled:
+            check.enabled_source = provenance.UI_EDIT
+        if _settings_tuple(check) != before_settings:
+            check.settings_source = provenance.UI_EDIT
+
+
+def _assign_values(check, row):
     check_type = row.get("check_type", check.check_type)
     is_http = check_type == CHECK_TYPE_HTTP
     check.check_type = check_type

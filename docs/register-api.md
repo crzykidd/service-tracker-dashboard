@@ -95,17 +95,35 @@ are rejected at the schema boundary.
 - An entry with **Lock (ignore notifier updates)** ticked is not touched by register.
 - Inventory stream entries are never matched by register.
 
-## Field ownership: user_wins vs notifier_wins
+## Field ownership: provenance
 
-`group_name` and `sort_priority` can also be edited in the web UI. When a register
-arrives for an entry whose UI value differs, the `register_field_ownership` setting
-decides who wins:
+Some fields can be set both by a label and in the web UI or management API: the icon
+(`image_icon`), `group_name`, `sort_priority` and the two URL-check toggles
+(`internal_health_check_enabled`, `external_health_check_enabled`), as well as the URLs
+(see URL provenance below). STD records, per field, who set the current value:
 
-- **`user_wins`** (default): UI edits stick. The notifier may fill these fields on a
-  new entry or one where they are still empty, but it does not overwrite a value you
-  set.
-- **`notifier_wins`**: every register overwrites them, UI edits included. Choose this
-  if your container labels are the source of truth.
+| Source | Meaning | A later register |
+|---|---|---|
+| `ui_edit` | set in the UI or the management API | never overwrites it |
+| `explicit_label` | set by a label in the payload | a later label may change it |
+| none (auto) | the icon derived from the image name, the default off toggle, an empty field | a label, or the derived icon, fills it |
+
+Rules:
+
+- A UI or API edit counts only when the value actually changed; saving a form unchanged
+  records nothing. Clearing a value returns it to auto, except **No group**, which is
+  remembered as your choice (the entry stays ungrouped).
+- A register that does not carry a key never touches that field. An explicit `null` on a
+  label key is still "nothing to say" (clearing a removed label arrives with API revision 10).
+- `networks`, `exposed_ports` and `published_ports` omitted from a payload leave the stored
+  values alone; sending `[]` (or `null`) replaces them.
+- An unlocked manual entry the notifier adopts keeps what you set on the Add page.
+
+The `register_field_ownership` setting only matters for group and sort priority:
+
+- **`user_wins`** (default): the rules above.
+- **`notifier_wins`** (deprecated in 0.15.0; a warning is logged at startup and it will be
+  removed in a later release): a label overwrites a UI edit of the group or sort priority.
 
 Either way STD records what the notifier sent in `notifier_reported_group_name` and
 `notifier_reported_sort_priority`. These are not shown in the UI.
@@ -134,7 +152,8 @@ re-evaluates the check within a few seconds.
 ## Network and port capture
 
 `networks`, `exposed_ports` and `published_ports` are pure observation: STD overwrites
-them on every register, with no ownership rules. docker-api-notifier 0.4.0+ sends them;
+them on every register that carries the key (an absent key leaves them alone; `[]` clears
+them), with no ownership rules. docker-api-notifier 0.4.0+ sends them;
 older notifiers leave them empty.
 
 Each `networks` item has `name` (required), `aliases` (list, default `[]`) and, since API
