@@ -17,6 +17,63 @@ explicit reason for deferral.
 
 ---
 
+## Browse view: a list of URL entries beside an embedded frame
+
+**Parked:** 2026-12-17, as the planned feature after 0.15.0 (operator idea, shape agreed in
+conversation; not yet designed in detail).
+
+### Context
+
+The operator wants a quick way to click through services: open one, log in, look, move on,
+without leaving STD. The three existing views (Dashboard, Tiled, Compact) are for status;
+this one is for visiting.
+
+### Design as sketched (operator decisions, 2026-12-17)
+
+- **Name:** "Browse" (nav: Dashboard · Tiled · Compact · Browse). Rejected: "Frames" and
+  "Embedded" (describe the mechanism), "Console" (in Docker tools that means a container shell).
+- **Layout:** a full-height list on the left, an iframe on the right with a thin toolbar
+  (name, internal/external toggle, reload, open in new tab). Mobile: the list becomes a drawer.
+- **List:** only entries with a URL; grouped by the dashboard groups, each group collapsible;
+  each row is the small icon, the display name (friendly name from 0.15.0, else container
+  name) and a health dot. A filter box at the top. Same hide/filter rules as the existing
+  views; no per-entry "show in Browse" switch for now.
+- **Health:** the colored dot only. No re-sorting or flagging of down items: this is not the
+  monitoring view.
+- **Which URL:** an internal/external toggle, remembered per browser (`localStorage`), as are
+  collapsed groups and the last opened item.
+- **Nice to have:** j/k or arrow-key navigation; a deep link (`/browse#entry-<id>`); keeping the
+  last few frames alive (hidden) so switching back doesn't reload or log out, capped at 3-5.
+
+### The hard part: framing is often refused
+
+- Many apps send `X-Frame-Options: DENY`/`SAMEORIGIN` or CSP `frame-ancestors` (Home
+  Assistant by default, Proxmox, Grafana without `allow_embedding`, many forward-auth setups).
+  The frame shows blank, and STD's JavaScript cannot detect it (cross-origin).
+- STD over HTTPS cannot frame an `http://` URL (mixed content).
+- Logins inside the frame work when STD and the app share a registrable domain (e.g. both
+  behind Traefik on `*.home.lan`); across domains or raw IPs the session cookie is third-party
+  and Safari/Firefox often drop it, so the login loops. Setups differ per user.
+- **Sketched answer:** the URL health check already fetches these URLs, so it records whether
+  the response forbids framing (and whether the URL is `http://`). Those rows show "↗" and open
+  in a new tab instead of the frame. A per-entry override (Auto / Frame / New tab) covers what
+  detection gets wrong. Document the Traefik headers-middleware override, with a warning that
+  it removes a protection the app chose.
+- STD itself sends no CSP or `X-Frame-Options` today, so it does not restrict `frame-src`.
+
+### Why parked
+
+0.15.0 (moves, label settings, friendly name) comes first, and Browse uses the friendly name.
+
+### Open questions for when picked up
+
+- Where the "frameable" result lives (a column on the check, or on the entry) and how stale it
+  may get; whether entries without an enabled URL check are probed at all.
+- Whether the kept-alive frame cache is worth its memory, and its size.
+- Whether Browse is offered as the default landing view option.
+
+---
+
 ## Container check: show the Docker healthcheck's last output
 
 **Parked:** 2026-12-13, while building the Docker healthcheck on the Container check (GitHub #102).
