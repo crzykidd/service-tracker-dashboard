@@ -7,9 +7,20 @@ shim has been removed.
 
 import ipaddress
 import re
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 _REPO_DIGEST_RE = re.compile(r"^[^@\s]{1,255}@sha256:[0-9a-f]{64}$")
 
@@ -147,6 +158,69 @@ class ImageInfo(BaseModel):
         return value
 
 
+class UrlCheckLabelSettings(BaseModel):
+    """Probe settings one URL check takes from labels (API revision 10, feature `url_checks`).
+
+    Fields as `mgmt_schemas.UrlCheckSettings` minus `enabled` (the flat toggles own that) and
+    `ha_exclude`. Omitted settings keep their stored value; the ranges are the Edit page's and the
+    management API's (`check_form.validate_url_check_settings`). Serialises only what was sent.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Optional[str] = None
+    interval_seconds: Optional[int] = None
+    timeout_seconds: Optional[int] = None
+    verify_tls: Optional[bool] = None
+    cert_min_days: Optional[int] = None
+
+    @field_validator("mode", mode="before")
+    @classmethod
+    def _mode(cls, v):
+        return v.strip().lower() if isinstance(v, str) else v
+
+    @model_validator(mode="after")
+    def _ranges(self):
+        from check_form import (
+            validate_url_check_settings,  # lazy: check_form pulls in models
+        )
+
+        sent = self.model_fields_set
+        raw = {"mode": self.mode if "mode" in sent else None,
+               "interval": self.interval_seconds if "interval_seconds" in sent else None,
+               "timeout": self.timeout_seconds if "timeout_seconds" in sent else None,
+               "cert_min_days": self.cert_min_days if "cert_min_days" in sent else None}
+        _, errors = validate_url_check_settings(raw)
+        if errors:
+            names = {"interval": "interval_seconds", "timeout": "timeout_seconds"}
+            first = errors[0]
+            raise ValueError(f"{names.get(first['field'], first['field'])}: {first['message']}")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _only_sent(self, handler):
+        return {k: v for k, v in handler(self).items() if k in self.model_fields_set}
+
+
+class UrlChecksLabels(BaseModel):
+    """`url_checks`: the internal and/or external check's label settings. A key that is absent is
+    left alone; `null` hands that check's label-owned settings back to the defaults."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    internal: Optional[UrlCheckLabelSettings] = None
+    external: Optional[UrlCheckLabelSettings] = None
+
+    @model_serializer(mode="wrap")
+    def _only_sent(self, handler):
+        return {k: v for k, v in handler(self).items() if k in self.model_fields_set}
+
+
+def _blank_to_none(value):
+    value = value.strip()
+    return value or None
+
+
 class RegisterPayload(BaseModel):
     """Canonical /api/v1/register request body.
 
@@ -209,3 +283,94 @@ class RegisterPayload(BaseModel):
     # None (absent or null) means "no update — keep the stored values"; present replaces
     # them. An older notifier never sends it, so entries stay "unknown" for digest tags.
     image_info: Optional[ImageInfo] = None
+
+    # Optional — settings from labels (API revision 10, notifier 0.10.0+; one feature flag per key).
+    # Absent = leave alone. A value writes (source `explicit_label`) unless the operator set the
+    # field in the UI; an explicit null (or a blank string) returns a label-owned value to auto.
+    # An invalid value is a 400 for the whole payload (the notifier validates before sending).
+    description: Optional[str] = None
+    friendly_name: Optional[str] = None
+    image_update_policy: Optional[str] = None
+    image_update_scope: Optional[str] = None
+    image_tag_pattern: Optional[str] = None
+    image_repo_url: Optional[str] = None
+    url_checks: Optional[UrlChecksLabels] = None
+    # Observation, shown on the entry; no provenance. Absent/null leaves it alone, {} clears it.
+    attributes: Optional[Dict[str, Union[StrictStr, StrictInt, StrictFloat, StrictBool, None]]] = None
+
+    @field_validator("description")
+    @classmethod
+    def _description(cls, v):
+        from entry_rules import (
+            DESCRIPTION_MAX,  # lazy: entry_rules pulls in models and the db
+        )
+
+        if v is None:
+            return None
+        v = _blank_to_none(v)
+        if v is not None and len(v) > DESCRIPTION_MAX:
+            raise ValueError(f"description is limited to {DESCRIPTION_MAX} characters")
+        return v
+
+    @field_validator("friendly_name")
+    @classmethod
+    def _friendly_name(cls, v):
+        from entry_rules import validate_friendly_name
+
+        value, errors = validate_friendly_name(v)
+        if errors:
+            raise ValueError(errors[0]["message"])
+        return value
+
+    @field_validator("image_update_policy", "image_update_scope")
+    @classmethod
+    def _image_update_choice(cls, v, info):
+        import image_tags
+
+        if v is None:
+            return None
+        v = _blank_to_none(v)
+        if v is None:
+            return None
+        v = v.lower()
+        allowed = image_tags.POLICIES if info.field_name == "image_update_policy" else image_tags.SCOPES
+        if v not in allowed:
+            raise ValueError("must be one of: " + ", ".join(allowed))
+        return v
+
+    @field_validator("image_tag_pattern")
+    @classmethod
+    def _image_tag_pattern(cls, v):
+        import image_tags
+
+        if v is None:
+            return None
+        v = _blank_to_none(v)
+        problem = image_tags.validate_tag_pattern(v)
+        if problem:
+            raise ValueError(problem)
+        return v
+
+    @field_validator("image_repo_url")
+    @classmethod
+    def _image_repo_url(cls, v):
+        from entry_rules import validate_image_repo_url
+
+        if v is None:
+            return None
+        v = _blank_to_none(v)
+        errors = validate_image_repo_url("image_repo_url", v)
+        if errors:
+            raise ValueError(errors[0]["message"])
+        return v
+
+    @field_validator("attributes")
+    @classmethod
+    def _attributes(cls, v):
+        from streams import check_attributes
+
+        if v is not None:
+            problem = check_attributes(v)
+            if problem:
+                raise ValueError(problem)
+        return v

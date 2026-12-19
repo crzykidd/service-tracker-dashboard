@@ -53,7 +53,7 @@ Say "read prompts/startnewsession.md and start".
    "Version pairing history" line in CLAUDE.md.
 5. **After c2:** check CHANGELOG `[Unreleased]` reads as one coherent section, then
    `/release-prep 0.15.0` when the operator says go. After the release, write the notifier
-   **0.9.0** handoff into `docker-api-notifier/prompts/` (sends the revision 10 labels, each
+   **0.10.0** handoff into `docker-api-notifier/prompts/` (sends the revision 10 labels, each
    gated on its own feature flag from `/api/v1/meta`, plus `label_clear`; validates labels
    before sending, since an invalid value 400s the whole register).
 

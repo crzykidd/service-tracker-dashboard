@@ -213,7 +213,7 @@ rule come from the `code-checkin-and-pr` snippet above. Project extension:
 ## Build Status
 
 Current shipped release: **v0.14.0** (latest tag on `main`, once cut).
-In flight: 0.15.0 (moves/label-settings/friendly-name design at API revision 10, phases a1-c2 in `prompts/`); phases a1 (provenance core), a2 (provenance surfaces) and a3 (friendly name) are on `dev`.
+In flight: 0.15.0 (moves/label-settings/friendly-name design at API revision 10, phases a1-c2 in `prompts/`); phases a1 (provenance core), a2 (provenance surfaces), a3 (friendly name) and b (settings from labels) are on `dev`.
 
 > Keep this to the two lines above; CHANGELOG and git tags are the record
 > of what shipped. Update them on each release / when work starts on `dev`.
@@ -319,6 +319,13 @@ A newer STD with an older notifier must keep working:
   in `/api/v1/meta`; notifier 0.8.0 sends it, gated on that feature. Absent
   means "not reported" (the stored value stays), `none` means "the image has
   no healthcheck"; never collapse the two.
+- STD 0.15.0 (API revision 10) accepts the optional label-driven register fields
+  `description`, `friendly_name`, `image_update_policy`, `image_update_scope`,
+  `image_tag_pattern`, `image_repo_url`, `url_checks` and `attributes`, and advertises one
+  feature flag per field (named after the payload key) plus `label_clear` in `/api/v1/meta`;
+  notifier 0.10.0 will send them, each gated on its own flag. All are optional; absent means
+  "leave alone", an explicit `null` clears only a value a label set (`label_clear` extends that
+  to the older label keys).
 
 ## Inventory Stream Ingest Rules (v0.10.0+)
 

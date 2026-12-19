@@ -35,6 +35,7 @@ import synthesizer
 from extensions import csrf, db
 from image_utils import parse_bool, resolve_image_metadata
 from models import (
+    CHECK_MODE_STATUS,
     SOURCE_NOTIFIER,
     SOURCE_STREAM,
     Group,
@@ -106,6 +107,83 @@ def _check_bearer_auth(endpoint_label):
     return response
 
 
+# Register fields that carry provenance and are written from labels (API revision 10).
+# (payload key, column, value a cleared field returns to). The source column is `<column>_source`.
+_LABEL_FIELDS = (
+    ("description", "description", None),
+    ("friendly_name", "friendly_name", None),
+    ("image_repo_url", "image_repo_url", None),
+    ("image_update_policy", "image_update_policy", "auto"),
+    ("image_update_scope", "image_update_scope", None),
+    ("image_tag_pattern", "image_tag_pattern", None),
+)
+
+
+def _apply_label_fields(entry, canonical, sent):
+    """Write the rev-10 label fields (design 3.3 rules 2 and 5). A value writes unless the
+    operator set the field (`ui_edit`) and records `explicit_label`; an explicit null returns an
+    `explicit_label` field to auto; a `ui_edit` or auto field is left alone; an absent key does
+    nothing."""
+    for key, column, default in _LABEL_FIELDS:
+        if not sent(key):
+            continue
+        source_column = f"{column}_source"
+        value = canonical.get(key)
+        if value is not None:
+            if provenance.label_may_write(getattr(entry, source_column)):
+                setattr(entry, column, value)
+                setattr(entry, source_column, provenance.EXPLICIT_LABEL)
+        elif getattr(entry, source_column) == provenance.EXPLICIT_LABEL:
+            setattr(entry, column, default)
+            setattr(entry, source_column, None)
+
+
+def _apply_url_checks(entry, canonical, sent):
+    """The nested `url_checks` label object (API revision 10): per URL check, the probe settings
+    it carries are written together under one `settings_source`. Omitted settings keep their value;
+    `ui_edit` blocks the write; null (the whole object or one check) hands a label-owned check
+    back to the defaults. `enabled` is never part of it (the flat toggles own that)."""
+    if not sent("url_checks"):
+        return
+    spec = canonical.get("url_checks")
+    for which in ("internal", "external"):
+        if spec is not None and which not in spec:
+            continue
+        item = None if spec is None else spec[which]
+        check = entry.url_check(which)
+        if check is None:
+            continue
+        if item is None:
+            if check.settings_source == provenance.EXPLICIT_LABEL:
+                check.mode = CHECK_MODE_STATUS
+                check.interval_seconds = None
+                check.timeout_seconds = None
+                check.verify_tls = True
+                check.cert_min_days = None
+                check.last_cert_expires_at = None
+                check.settings_source = None
+                check.last_checked_at = None
+        elif item and provenance.label_may_write(check.settings_source):
+            before = (check.mode, check.interval_seconds, check.timeout_seconds, check.verify_tls,
+                      check.cert_min_days)
+            if "mode" in item:
+                check.mode = item["mode"] or CHECK_MODE_STATUS
+            if "interval_seconds" in item:
+                check.interval_seconds = item["interval_seconds"]
+            if "timeout_seconds" in item:
+                check.timeout_seconds = item["timeout_seconds"]
+            if "verify_tls" in item:
+                check.verify_tls = True if item["verify_tls"] is None else item["verify_tls"]
+            if "cert_min_days" in item:
+                check.cert_min_days = item["cert_min_days"]
+                if check.cert_min_days is None:
+                    check.last_cert_expires_at = None
+            check.settings_source = provenance.EXPLICIT_LABEL
+            if before != (check.mode, check.interval_seconds, check.timeout_seconds, check.verify_tls,
+                          check.cert_min_days):
+                check.last_checked_at = None
+
+
 def upsert_service(canonical, app, fields_set=None):
     """Apply a canonical register payload to the service_entry row
     for `(host, container_name)`. Returns `(body_dict, http_status)`.
@@ -158,6 +236,14 @@ def upsert_service(canonical, app, fields_set=None):
     `ui_edit` and records `explicit_label`; an auto value (the icon
     derived from the image) writes only when the source is NULL. So an
     operator's UI edit is never overwritten by register.
+
+    Settings from labels (API revision 10, feature flags per key): `description`,
+    `friendly_name`, `image_update_policy` / `_scope` / `image_tag_pattern`, `image_repo_url`
+    and the nested `url_checks` follow the same rules (`_apply_label_fields`,
+    `_apply_url_checks`), and an explicit null from a label-aware producer returns an
+    `explicit_label` value to auto (also on the older keys: URLs, icon, group, sort, toggles;
+    a toggle keeps its on/off value). `attributes` is observation: replaced when present,
+    `{}` clears it.
 
     `register_field_ownership` (group and sort only): "user_wins"
     (default) is the provenance rule above; "notifier_wins" (deprecated)
@@ -283,6 +369,17 @@ def upsert_service(canonical, app, fields_set=None):
                 if entry.externalurl_source != synthesizer.SOURCE_UI_EDIT:
                     entry.externalurl = canonical["externalurl"]
                     entry.externalurl_source = synthesizer.SOURCE_EXPLICIT_LABEL
+            # An explicit null from a label-aware notifier (feature `label_clear`) clears a
+            # label-owned URL; the synthesizer below may refill it. ui_edit and auto are untouched.
+            for which in ("internal", "external"):
+                key = f"{which}url"
+                if (sent(key) and canonical.get(key) is None
+                        and getattr(entry, f"{key}_source") == synthesizer.SOURCE_EXPLICIT_LABEL):
+                    setattr(entry, key, None)
+                    setattr(entry, f"{key}_source", None)
+                    check = entry.url_check(which)
+                    if check is not None:
+                        check.last_checked_at = None
             if canonical.get("stack_name"):
                 entry.stack_name = canonical["stack_name"]
             if canonical.get("docker_status"):
@@ -317,6 +414,11 @@ def upsert_service(canonical, app, fields_set=None):
                     if parsed is not None and provenance.label_may_write(check.enabled_source):
                         check.enabled = parsed
                         check.enabled_source = provenance.EXPLICIT_LABEL
+                    elif (parsed is None and canonical.get(key) is None
+                          and check.enabled_source == provenance.EXPLICIT_LABEL):
+                        # A removed toggle label drops ownership but keeps the value (nothing
+                        # turns itself off); the next label may drive it again.
+                        check.enabled_source = None
 
             if image_meta["registry"]:
                 entry.image_registry = image_meta["registry"]
@@ -324,6 +426,11 @@ def upsert_service(canonical, app, fields_set=None):
                 entry.image_owner = image_meta["owner"]
             if image_meta["image_name"]:
                 entry.image_name = image_meta["image_name"]
+            if (sent("image_icon") and canonical.get("image_icon") is None
+                    and entry.image_icon_source == provenance.EXPLICIT_LABEL):
+                # A removed icon label: back to auto, refilled from the image name just below.
+                entry.image_icon = None
+                entry.image_icon_source = None
             if image_meta["image_icon"]:
                 if icon_is_label:
                     if provenance.label_may_write(entry.image_icon_source):
@@ -359,12 +466,27 @@ def upsert_service(canonical, app, fields_set=None):
                 if mode == "notifier_wins" or provenance.label_may_write(entry.group_source):
                     entry.group_id = group_obj.id if group_obj else None
                     entry.group_source = provenance.EXPLICIT_LABEL if group_obj else None
+            elif sent("group_name") and entry.group_source == provenance.EXPLICIT_LABEL:
+                # A removed group label (explicit null): back to ungrouped, auto.
+                entry.notifier_reported_group_name = None
+                entry.group_id = None
+                entry.group_source = None
 
             if sent("sort_priority") and canonical.get("sort_priority") is not None:
                 entry.notifier_reported_sort_priority = canonical["sort_priority"]
                 if mode == "notifier_wins" or provenance.label_may_write(entry.sort_priority_source):
                     entry.sort_priority = canonical["sort_priority"]
                     entry.sort_priority_source = provenance.EXPLICIT_LABEL
+            elif sent("sort_priority") and entry.sort_priority_source == provenance.EXPLICIT_LABEL:
+                entry.notifier_reported_sort_priority = None
+                entry.sort_priority = None
+                entry.sort_priority_source = None
+
+            # Label-driven settings (API revision 10).
+            _apply_label_fields(entry, canonical, sent)
+            _apply_url_checks(entry, canonical, sent)
+            if sent("attributes") and canonical.get("attributes") is not None:
+                entry.attributes = canonical["attributes"] or None     # {} clears; absent leaves alone
         else:
             # New row — every field from the payload, plus the capture columns.
             now = datetime.now()
@@ -418,6 +540,10 @@ def upsert_service(canonical, app, fields_set=None):
                 check.enabled = bool(parsed)
                 if parsed is not None:
                     check.enabled_source = provenance.EXPLICIT_LABEL
+            _apply_label_fields(entry, canonical, sent)
+            _apply_url_checks(entry, canonical, sent)
+            if canonical.get("attributes"):
+                entry.attributes = canonical["attributes"]
             db.session.add(entry)
             # Flush so entry.id is available for ServiceExposure FKs
             # before replace_exposures runs below.

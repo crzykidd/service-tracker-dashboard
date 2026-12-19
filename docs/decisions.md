@@ -5,6 +5,32 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-19 — 0.15.0 phase b (settings from labels): calls made while building
+
+- **`url_checks` payload names follow `UrlCheckSettings`**: `mode`, `interval_seconds`, `timeout_seconds`,
+  `verify_tls`, `cert_min_days` (the design table listed the label names `interval` / `timeout`; the notifier maps
+  labels to these keys). `enabled` and `ha_exclude` are refused (400), not ignored.
+- **Nested models serialise only what was sent** (`model_serializer`), so `upsert_service` still receives a plain
+  dict and can tell an omitted setting from an explicit `null`. `url_checks: {"internal": {}}` is a no-op (it owns
+  nothing); a nested `null` setting means the default (`verify_tls: null` is true).
+- **A blank string is a `null`** for every new string key (description, policy, scope, pattern, repo URL,
+  friendly name), after trimming. A label with an empty value therefore clears a label-owned value instead of
+  failing validation.
+- **`attributes: null` is "no update"** (like `exposure_observations`); only `{}` clears (the column goes back to
+  NULL). Docker entries now show the object in "Reported by notifier" on the Edit page.
+- **Clearing group / sort also clears the `notifier_reported_*` capture** (the notifier reported nothing now).
+- **Null clearing applies in `notifier_wins` mode too** (it is keyed on the source being `explicit_label`).
+- **`label_clear` is advertised, not enforced**: STD cannot tell which producer sent a null, so the flag only tells a
+  notifier it may rely on the clear.
+- **Existing tests changed unavoidably** (`tests/test_ports.py` too, same pin): `tests/test_docker_health.py` asserted `api_revision == 9 == API_REVISION`;
+  it now asserts `== API_REVISION >= 9` because this phase is the bump to 10.
+- **History row 10 lists only what exists today** (no duplicates endpoints); phase c1 appends them to the row.
+- **The label-sending notifier is 0.10.0, not 0.9.0.** The design note planned notifier 0.9.0, but notifier
+  0.9.0 shipped on 2026-12-15 as the Pi-hole release (no STD wire change). The docs, the design note and the
+  session notes now say 0.10.0; the 2026-12-17 entry below keeps its original wording.
+
+---
+
 ## 2026-12-19 — 0.15.0 phase a3 (friendly name): calls made while building
 
 - **`display_name` on the three Ports/API rows: only where nothing pinned the shape.** `GET /ports` rows

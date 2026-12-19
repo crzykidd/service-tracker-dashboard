@@ -6,7 +6,7 @@ the release that ships it, plus one row in `API_REVISION_HISTORY` and in the PRD
 18.1 table. Breaking changes need `/api/v2`.
 """
 
-API_REVISION = 9
+API_REVISION = 10
 
 # (revision, STD release, what it adds): the PRD 18.1 table as data.
 API_REVISION_HISTORY = (
@@ -41,9 +41,22 @@ API_REVISION_HISTORY = (
      "register: optional docker_health (starting, healthy, unhealthy, none) on the payload, feature "
      "docker_health; docker_health (read-only) in the entry responses; use_docker_health on container "
      "checks (PATCH /checks/{id}, check responses, export checks)"),
+    (10, "0.15.0",
+     "register: settings from labels, all optional, each behind its own feature flag: description, "
+     "friendly_name, image_update_policy, image_update_scope, image_tag_pattern, image_repo_url, "
+     "url_checks (internal / external probe settings) and attributes; an explicit null clears a "
+     "value a label set (and, with feature label_clear, on the existing label keys internalurl, "
+     "externalurl, image_icon, group_name, sort_priority and the two health toggles); entries: "
+     "friendly_name (create, patch, responses, ?q=) and display_name, sources (read-only) and "
+     "reset on PATCH /entries/{id}, sources on checks and reset on PATCH /checks/{id}, "
+     "display_name on the health summary and image-updates rows"),
 )
 
 # `streams` is advertised from 0.10.0 even though the endpoints land in a later
 # prompt (inv-04) of the same release.
 FEATURES = ("register", "management", "notifications", "streams", "backup", "import",
-            "image_updates", "image_info", "ports", "network_details", "docker_health")
+            "image_updates", "image_info", "ports", "network_details", "docker_health",
+            # One flag per register field a label can set (API revision 10), named after the payload
+            # key, plus `label_clear` for null-clearing the older label keys.
+            "description", "friendly_name", "image_update_policy", "image_update_scope",
+            "image_tag_pattern", "image_repo_url", "url_checks", "attributes", "label_clear")

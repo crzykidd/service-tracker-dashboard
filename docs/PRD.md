@@ -132,6 +132,7 @@
 | 0.122   | 2026-12-17 | 0.15.0 phase a1 (`prov-01`; design `docs/design/2026-11-22-moves-and-label-settings.md`), on `dev`, unreleased: per-field provenance. New §5.15 (migration `d2a7f5c9e641`: `<field>_source` columns on `service_entry` and `health_check`, with the backfill), §8.7 generalised from URLs to every provenance field (rules, the `provenance.py` helper, "No group", `register_field_ownership: notifier_wins` deprecated), new §26 (the 0.15.0 section; §26.1 delivered so far). Register fixes: the icon and the URL-check toggles are no longer overwritten, group and sort follow provenance, absent `networks` / `exposed_ports` / `published_ports` no longer clear. No wire-contract change (API revision 10 comes with phase b). |
 | 0.123   | 2026-12-17 | 0.15.0 phase a2 (`prov-02`), on `dev`, unreleased: provenance surfaces. §8.7 gains the badge and Reset behaviour, §14.3 the `sources` field and the `reset` request field (entries and URL checks), §20.2 the export rule (a Docker entry exports only `ui_edit` values; check `enabled_source` / `settings_source`) and that import writes `ui_edit`; new §26.2. No schema change, no wire-contract change on register; the management API additions belong to API revision 10 (bumped in phase b). |
 | 0.124   | 2026-12-19 | 0.15.0 phase a3 (`fname-01`), on `dev`, unreleased: friendly name. New §5.16 (migration `a9c3e5b7d142`: `service_entry.friendly_name` and `friendly_name_source`), §26.3 (the field, its display sites and surfaces), and short notes in §8.7 (the field is a provenance field), §14.3 (`friendly_name`, `display_name`, `?q=`, `reset`), §14.7 (MCP), §15.5 (the host label compares display names), §17.3 (`name` / `entry_name` carry the display name, additive `container_name`), §17.4 (HA device name) and §20.2 (export and import). The register field and label (`dockernotifier.std.friendly_name`) are phase b. |
+| 0.125   | 2026-12-19 | 0.15.0 phase b (`labels-01`), on `dev`, unreleased: API revision 10, the register fields from labels. §18.1 revision 10 row (the label fields, null clearing, and the a2/a3 management API additions `sources`, `reset`, `friendly_name`, `display_name`), §22.1 and §22.2 (item 6 corrected, items 7 and 8 added: the per-field feature flags and notifier 0.10.0), new §26.4. Register contract: optional `description`, `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`, `url_checks`, `attributes`; explicit `null` clears a label-owned value; features `description`, `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`, `url_checks`, `attributes`, `label_clear`. No schema change. |
 
 ---
 
@@ -3148,6 +3149,7 @@ server supports and log it.
 | 7 | 0.13.1 | `GET /ports` rows: `ports_unknown` and `port_source`; `container_port`, `host_port` and `protocol` may be null when `ports_unknown` (§25) |
 | 8 | 0.13.4 | `GET` / `PUT /settings/image-updates`: read-only `dockerhub` `{configured, username, source}`, the optional Docker Hub login for the image check (§24.6, §24.7); the token is never returned and cannot be set over the API |
 | 9 | 0.14.0 | Register: optional `docker_health` (`starting`, `healthy`, `unhealthy`, `none`; absent = not reported) on the payload, feature `docker_health`; `docker_health` (read-only) in the entry detail `notifier` block; `use_docker_health` on checks (`PATCH /checks/<id>` for the container check, check responses, export `checks`). The Container check fails on `unhealthy` unless the switch is off (§13.8) |
+| 10 | 0.15.0 | Register: optional `description`, `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`, `url_checks` (nested `internal` / `external` probe settings, `extra="forbid"`) and `attributes` (§22, §26.4), one feature flag per key named after it; an explicit `null` clears a value a label set, and feature `label_clear` extends that to `internalurl`, `externalurl`, `image_icon`, `group_name`, `sort_priority` and the two health toggles. Entries: `friendly_name` (create, patch, responses, `?q=`) and `display_name`, read-only `sources` and `reset` on `PATCH /entries/<id>`, `sources` on checks and `reset` on `PATCH /checks/<id>` (§14.3, §26.2, §26.3); `display_name` on the health summary `failing` rows and the image-updates rows. All additive. |
 
 ### 18.2 HA "Since" sensor and nightly database snapshot [`inv-02-ha-since-and-db-snapshot`] — Delivered
 
@@ -4077,13 +4079,22 @@ not lead.
    before STD omits it instead of getting a 400 on every register. Consumer leads, producer
    follows: STD ships the schema first. An older notifier keeps working: no `image_info`
    means "keep the stored values", and moving tags show `unknown` until it reports.
-6. STD (unreleased, API revision 6) accepts the optional `networks[].driver`, `ip_address`,
+6. STD 0.13.0 (API revision 6) accepts the optional `networks[].driver`, `ip_address`,
    `ipv6_address` and `mac_address` and advertises the `network_details` feature in
    `GET /api/v1/meta`. **Notifier 0.6.0 will send them**, only when `/api/v1/meta` lists
    `network_details`. The driver is not in the container's own network settings: the notifier needs a
    network inspect, cached per network id (a network's driver does not change). Consumer leads,
    producer follows. An older notifier keeps working: the keys are absent and the Ports page
    behaves as before (except that a network named `host` is always the host network, §25.2).
+7. STD 0.14.0 (API revision 9) accepts the optional `docker_health` and advertises the
+   `docker_health` feature; notifier 0.8.0 sends it, gated on that feature. Absent means "not
+   reported"; `none` means "the image has no healthcheck".
+8. STD 0.15.0 (API revision 10) accepts the label-driven register fields (§26.4): `description`,
+   `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`,
+   `url_checks` and `attributes`, each behind its own feature flag in `GET /api/v1/meta`, plus the
+   `label_clear` flag for null-clearing the older label keys. **Notifier 0.10.0 will send them**, each
+   gated on its own flag (a 400 blaming one key turns off only that key). All are optional; an older
+   notifier's payload behaves exactly as before.
 
 ---
 
@@ -4462,7 +4473,7 @@ containers (both in `docs/FUTURE.md`); the real listening ports of host-network 
 ## 26. v0.15.0 — Provenance, moves and label settings (In progress)
 
 Design: `docs/design/2026-11-22-moves-and-label-settings.md` (approved 2026-12-17). Phases a1, a2,
-a3, b, c1, c2; the release is 0.15.0 at API revision 10. This section grows as the phases land;
+a3, b (delivered, §26.4), c1, c2; the release is 0.15.0 at API revision 10. This section grows as the phases land;
 only the delivered ones are described here.
 
 ### 26.1 Provenance core (phase a1, delivered on `dev`)
@@ -4527,9 +4538,9 @@ container name). Duplicates are allowed; `entry_rules.find_duplicate` ignores it
    (`NAME_MAX`, the same as `container_name`), no control characters. One validator,
    `entry_rules.validate_friendly_name`, serves the Add and Edit pages, the management API and the importer.
 2. **Provenance.** A UI or API edit records `ui_edit` (only when the value changed); clearing it returns it
-   to NULL / NULL; **Reset** (Docker entries) does the same. There is no auto value. A label cannot set it
-   yet (phase b, `dockernotifier.std.friendly_name`, API revision 10). Register, adoption and stream
-   snapshots never write it, so it survives all of them.
+   to NULL / NULL; **Reset** (Docker entries) does the same. There is no auto value. A label can set it
+   (`dockernotifier.std.friendly_name`, API revision 10, §26.4). Adoption and stream
+   snapshots never write it, so it survives both; register writes it only from the label (§26.4).
 3. **Set by.** The Add page ("Friendly name (optional)"), the Edit page (above the name, with the §8.7
    badge on Docker entries; a Docker entry's container name is shown read-only below it), the management
    API and MCP (§14.3, §14.7), and import (§20.2).
@@ -4544,5 +4555,43 @@ container name). Duplicates are allowed; `entry_rules.find_duplicate` ignores it
 6. **Cost.** `display_name` reads a column already loaded, so the three views issue no extra queries (the
    query-count guard in `tests/test_rollup_filters.py` and a friendly-name variant stay flat).
 
-Not in this phase: the register field and label (phase b); a friendly name as move evidence (c1) and in
+Not in this phase: the register field and label (phase b, §26.4); a friendly name as move evidence (c1) and in
 merge (c2).
+
+### 26.4 Settings from labels (phase b, delivered on `dev`)
+
+API revision 10 (§18.1): `RegisterPayload` gains eight optional keys, each behind its own feature flag
+named after the key (`GET /api/v1/meta`). Everything stays `extra="forbid"`; an older notifier's payload
+(none of the keys) behaves exactly as before. No schema change: the columns and `<field>_source`
+provenance came with a1 and a3.
+
+| Key | Validation (the shared function) | Cleared (`null`) returns to |
+|---|---|---|
+| `description` | at most 255 (`entry_rules.DESCRIPTION_MAX`) | NULL |
+| `friendly_name` | `entry_rules.validate_friendly_name` | NULL (the container name shows) |
+| `image_update_policy` | `image_tags.POLICIES`, case folded | `auto` |
+| `image_update_scope` | `image_tags.SCOPES`, case folded | NULL (global default) |
+| `image_tag_pattern` | `image_tags.validate_tag_pattern` | NULL |
+| `image_repo_url` | `entry_rules.validate_image_repo_url` | NULL (derived link) |
+| `url_checks` | nested `{internal, external}` models, `extra="forbid"`; `mode`, `interval_seconds`, `timeout_seconds`, `verify_tls`, `cert_min_days` validated by `check_form.validate_url_check_settings` (`enabled` and `ha_exclude` are refused) | the default settings, `settings_source` NULL |
+| `attributes` | `streams.check_attributes` (at most 32 keys, scalar values) | `{}` clears, absent and `null` leave it |
+
+1. **Rules (§8.7, design 3.3).** A value writes unless the source is `ui_edit` and records
+   `explicit_label`; an absent key (`model_fields_set`) leaves the field alone; an explicit `null` (or a
+   blank string) returns a field to auto only when its source is `explicit_label` (a `ui_edit` or auto
+   value is untouched). A new row takes the values with source `explicit_label`.
+2. **`url_checks`.** The five settings of one check travel together under `settings_source`: a label
+   object that sets only `interval_seconds` owns the group and the omitted settings keep their value.
+   `url_checks: null` or `{"internal": null}` hands a label-owned check back to the defaults; an absent
+   check key is left alone. The on/off value stays on the flat `*_health_check_enabled` keys.
+3. **`label_clear`.** The same null rule for the keys that predate revision 10: `internalurl`,
+   `externalurl` (the synthesizer may refill), `image_icon` (the derived icon returns), `group_name`,
+   `sort_priority` (and their `notifier_reported_*` capture), and the two toggles, where a removed label
+   drops ownership but keeps the current on/off value so no check turns itself off.
+4. **Errors.** An invalid value is a 400 for the whole payload, with the message the management API gives
+   for the same field. A label-written image-update setting recomputes the entry's state like an edit
+   does (`image_update.apply_register`, no network).
+5. **`attributes`** is observation on Docker entries too (the `service_entry.attributes` column streams
+   already use): replaced wholesale, never merged, never read in logic.
+6. **Notifier.** Notifier 0.10.0 will map the labels and send each key only when its flag is advertised
+   (§22.2 item 8).

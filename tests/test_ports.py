@@ -353,7 +353,7 @@ def test_api_bad_params_and_auth(client, app):
 
 def test_meta_reports_the_current_revision(client):
     meta = client.get("/api/v1/meta").get_json()
-    assert API_REVISION == 9 and meta["api_revision"] == 9 and "ports" in meta["features"]
+    assert API_REVISION >= 9 and meta["api_revision"] == API_REVISION and "ports" in meta["features"]
 
 
 # --- network details: macvlan, ipvlan, host network (PRD 25) ---------------------------------

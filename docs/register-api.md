@@ -113,8 +113,9 @@ Rules:
 - A UI or API edit counts only when the value actually changed; saving a form unchanged
   records nothing. Clearing a value returns it to auto, except **No group**, which is
   remembered as your choice (the entry stays ungrouped).
-- A register that does not carry a key never touches that field. An explicit `null` on a
-  label key is still "nothing to say" (clearing a removed label arrives with API revision 10).
+- A register that does not carry a key never touches that field. An explicit `null` from a
+  label-aware producer clears a value that a label set (API revision 10; see Settings from labels
+  below). A `ui_edit` value and an auto value are left alone by a `null`.
 - `networks`, `exposed_ports` and `published_ports` omitted from a payload leave the stored
   values alone; sending `[]` (or `null`) replaces them.
 - An unlocked manual entry the notifier adopts keeps what you set on the Add page.
@@ -124,8 +125,8 @@ Rules:
   value and its source, so the next register refills it from the label or the image. These management
   API additions belong to API revision 10.
 - `friendly_name` (display name, max 128, set in the UI or the management API as `friendly_name`) is shown
-  instead of the container name; register never writes it. The `dockernotifier.std.friendly_name` label
-  arrives in the same revision-10 phase as the other new labels.
+  instead of the container name; a label can set it too (API revision 10, see below). Stream snapshots
+  never write it.
 
 The `register_field_ownership` setting only matters for group and sort priority:
 
@@ -135,6 +136,58 @@ The `register_field_ownership` setting only matters for group and sort priority:
 
 Either way STD records what the notifier sent in `notifier_reported_group_name` and
 `notifier_reported_sort_priority`. These are not shown in the UI.
+
+## Settings from labels (API revision 10)
+
+Revision 10 lets a container's labels carry more of what you can set in the UI. Every key below is
+**optional**, extends the payload with `extra="forbid"` unchanged for unknown keys, and is gated by its
+own **feature flag** in `GET /api/v1/meta` (named after the payload key): a producer sends a key only
+when STD lists its flag, so a notifier newer than STD never gets a `400`. They are provenance fields
+(above): a value writes with source `explicit_label` unless you set the field in the UI or API.
+
+| Label (notifier 0.10.0) | Payload key | Type and validation | `null` (or blank) returns it to | Flag |
+|---|---|---|---|---|
+| `dockernotifier.std.description` | `description` | string, at most 255 characters | empty | `description` |
+| `dockernotifier.std.friendly_name` | `friendly_name` | string, trimmed, at most 128, no control characters | the container name is shown | `friendly_name` |
+| `dockernotifier.std.image_update.policy` | `image_update_policy` | `auto`, `tags`, `digest` or `off` (case folded) | `auto` | `image_update_policy` |
+| `dockernotifier.std.image_update.scope` | `image_update_scope` | `any`, `minor` or `patch` | the global default | `image_update_scope` |
+| `dockernotifier.std.image_update.tag_pattern` | `image_tag_pattern` | a valid regular expression, at most 200 characters | none | `image_tag_pattern` |
+| `dockernotifier.std.image_repo_url` | `image_repo_url` | `http(s)` URL, at most 512 characters | the derived link | `image_repo_url` |
+| `dockernotifier.std.internal.check.<setting>` / `.external.check.<setting>` | `url_checks` | object, see below | the defaults | `url_checks` |
+| `dockernotifier.std.attr.<k>` | `attributes` | object of scalar values, see below | `{}` clears; `null` and absent leave it | `attributes` |
+
+```json
+{"description": "Media server", "image_update_policy": "tags", "image_update_scope": "minor",
+ "url_checks": {"internal": {"interval_seconds": 120, "timeout_seconds": 5, "mode": "status",
+                             "verify_tls": false, "cert_min_days": 14},
+                "external": null},
+ "attributes": {"owner": "media", "tier": 2}}
+```
+
+- **`url_checks`** is an object with an `internal` and/or an `external` key. Each holds any of `mode`
+  (`status` or `body`), `interval_seconds` (30 to 86400), `timeout_seconds` (1 to 60), `verify_tls` and
+  `cert_min_days` (1 to 365); the ranges are the Edit page's. Unknown keys (including `enabled`, which
+  stays on `internal_health_check_enabled` / `external_health_check_enabled`) are a `400`. The settings
+  of one check travel together: a label that sets only `interval_seconds` owns the whole group, and the
+  settings it omits keep their value. `"internal": null` (or `"url_checks": null`) returns a
+  label-owned check to the default settings; an absent key leaves it alone. A check whose settings you
+  edited in the UI is never overwritten.
+- **`attributes`** is observation, not a setting: at most 32 keys matching `^[A-Za-z0-9_.-]{1,64}$`,
+  string (at most 256 characters), number, boolean or `null` values. It replaces the stored object when
+  present (not merged), `{}` clears it, and absent or `null` leaves it alone. It has no provenance and is
+  never used in logic.
+- **A removed label clears its value.** When a label disappears, a label-aware producer sends `null` for
+  its key and STD returns the field to auto, but only if a label set it (`explicit_label`). A blank
+  string counts as `null`. Feature **`label_clear`** says the same holds for the keys that existed
+  before revision 10: an explicit `null` on `internalurl`, `externalurl`, `image_icon`, `group_name` or
+  `sort_priority` clears a label-set value (a URL may then be re-synthesized, an icon re-derived), and
+  `null` on `internal_health_check_enabled` / `external_health_check_enabled` drops label ownership but
+  **keeps the current on/off value**, so no check turns itself off. A producer must not rely on a clear
+  until STD lists `label_clear`.
+- **An invalid value is a `400` for the whole payload**, with the same message the management API gives,
+  so the notifier validates before sending or one bad label stops that container registering.
+- A payload that carries none of these keys (an older notifier) behaves exactly as before.
+- A **locked** Docker entry is skipped entirely, as always.
 
 ## Docker healthcheck (`docker_health`, API revision 9)
 
@@ -283,7 +336,8 @@ labels:
   dockernotifier.std.sort.priority: "1"
 ```
 
-The full label list belongs to the notifier; see its README.
+The full label list belongs to the notifier; see its README. The settings-from-labels keys of
+API revision 10 are listed above.
 
 ## Compatibility
 
@@ -294,6 +348,7 @@ The full label list belongs to the notifier; see its README.
 | 0.6.0+ | 0.4.0+ | network, port and exposure capture |
 | 0.12.0+ | 0.5.0+ | `image_info` (the running image), for the digest model of the image update check |
 | 0.14.0+ | 0.8.0+ | `docker_health` (Docker's healthcheck result), gated on the `docker_health` feature |
+| 0.15.0+ | 0.10.0+ | settings from labels (API revision 10): each key gated on its own feature flag, plus `label_clear` |
 
 A newer STD always accepts an older notifier: the capture fields stay empty, a
 missing `exposure_observations` keeps the existing rows, and a missing `image_info`

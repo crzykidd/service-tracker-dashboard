@@ -69,7 +69,7 @@ def test_never_reported_is_null(app, register):
 
 def test_meta_lists_docker_health_and_revision_9(client):
     meta = client.get("/api/v1/meta").get_json()
-    assert meta["api_revision"] == 9 == API_REVISION
+    assert meta["api_revision"] == API_REVISION >= 9
     assert "docker_health" in meta["features"] and "docker_health" in FEATURES
     assert any(r[0] == 9 for r in API_REVISION_HISTORY)
 

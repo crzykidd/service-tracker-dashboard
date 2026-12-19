@@ -414,6 +414,15 @@ data-stream="{{ 1 if entry.is_stream else 0 }}"
         {% endif %}
       </div>
 
+      {% if entry.attributes %}
+      <div class="mb-5" id="docker-attributes">
+        <h3 class="text-sm font-medium text-dashboard-secondary mb-2">Attributes</h3>
+        <ul class="text-sm text-gray-100 space-y-1">
+          {% for k, v in entry.attributes.items() %}<li><span class="font-mono text-blue-300">{{ k }}</span> {{ v }}</li>{% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
       <div class="mb-5">
         <h3 class="text-sm font-medium text-dashboard-secondary mb-2">Exposed Ports</h3>
         {% if entry.exposed_ports %}

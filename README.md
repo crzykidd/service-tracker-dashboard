@@ -387,6 +387,11 @@ labels:
   label or to the automatic value. The management API reports the same as `sources` and takes
   `reset`. Exports and imports keep your values only: a value that came from a label is not exported
   (compose supplies it again), and what an import sets counts as set in the UI.
+- **More settings from labels (STD 0.15.0, needs notifier 0.10.0).** Labels can now set an entry's
+  description, friendly name, image-update policy, scope and tag pattern, repository link, the probe
+  settings of the Internal and External checks, and a free-form `attributes` list. They follow the same
+  rule as the rest: a value you set in the UI wins, and a removed label hands its value back to automatic.
+  See [docs/register-api.md](docs/register-api.md#settings-from-labels-api-revision-10).
 - **Friendly name.** Any entry can have a friendly name (Add and Edit pages, `friendly_name` in the
   management API and MCP): the dashboards, lists, search and sorting show it instead of the container name,
   which stays the entry's identity (register, ids, Home Assistant and MQTT identifiers, the audit log).
