@@ -17,6 +17,27 @@
     <h1 class="text-3xl font-bold text-center mb-8">Edit Service Entry</h1>
     {% include "partials/flash_messages.html" %}
 
+    {# ── Possible move or rename (PRD 26.5): read-only here; Settings -> Duplicates lists the matches ── #}
+    {% for n in duplicate_notices %}
+    {% set other = n.other %}
+    <div class="mb-6 p-4 rounded-lg border border-amber-700 bg-amber-900/30 text-sm" data-duplicate-notice="{{ n.match.id }}">
+      <p>
+        {% if n.role == 'new' %}
+        Looks like <strong>{{ other.display_name }}</strong> on {{ other.host or 'no host' }}
+        ({% if other.docker_status and other.docker_status != 'running' %}{{ other.docker_status }}{% else %}silent{% endif %}{% if other.last_api_update %}, last report {{ other.last_api_update.strftime('%Y-%m-%d %H:%M') }}{% endif %}):
+        {{ n.match.reasons | selectattr('strength', 'ne', 'weak') | map(attribute='text') | join(', ') }}.
+        This entry may be the same container after a {{ 'rename' if n.match.kind == 'rename' else 'move' }}.
+        {% else %}
+        This entry may have {{ 'been renamed to' if n.match.kind == 'rename' else 'moved to' }}
+        <strong>{{ other.display_name }}</strong> on {{ other.host or 'no host' }}:
+        {{ n.match.reasons | selectattr('strength', 'ne', 'weak') | map(attribute='text') | join(', ') }}.
+        {% endif %}
+        <a class="text-blue-400 hover:underline" href="{{ url_for('dashboard.settings', section='duplicates') }}">See Settings &rarr; Duplicates</a>.
+        Nothing has been changed.
+      </p>
+    </div>
+    {% endfor %}
+
     {# ── Link offers (PRD 18.8): a new stream item matches this manual entry ── #}
     {% for offer in link_offers %}
     <div class="mb-6 p-4 rounded-lg border border-blue-700 bg-blue-900/30 text-sm" data-link-offer="{{ offer.id }}">

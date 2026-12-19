@@ -52,6 +52,9 @@ Keys currently in use:
                            does (like the MQTT password). Env (STD_DOCKERHUB_*) and
                            settings.yml are the other sources; see `image_update.dockerhub_login`.
 
+- `duplicate_stale_minutes` int 5-1440: the threshold of Settings -> Duplicates (duplicates.py);
+                           env > this row > settings.yml > default 30.
+
 - `exposure_layers_per_host`  dict[str, dict[str, str]]
                               e.g. {"docker-edge": {"traefik": "external"}}
                               Per-host override for `exposure_layers`.
@@ -94,6 +97,7 @@ KEY_IMAGE_UPDATE_SCOPE = "image_update_scope"
 KEY_IMAGE_UPDATE_LAST_RUN = "image_update_last_run"
 KEY_DOCKERHUB_USERNAME = "dockerhub_username"
 KEY_DOCKERHUB_TOKEN = "dockerhub_token"
+KEY_DUPLICATE_STALE_MINUTES = "duplicate_stale_minutes"
 
 DEFAULT_UPDATE_CHECK_ENABLED = True
 DEFAULT_UPDATE_CHECK_INTERVAL_HOURS = 6
@@ -322,5 +326,22 @@ def set_image_update_value(key: str, value) -> None:
 def delete_image_update_value(key: str) -> None:
     """Remove an image update setting row (e.g. Clear Docker Hub login). Caller commits."""
     row = db.session.get(Setting, key)
+    if row is not None:
+        db.session.delete(row)
+
+
+def get_duplicate_stale_minutes():
+    """The duplicates threshold saved in Settings -> Duplicates, or None when there is no row."""
+    return _get_value(KEY_DUPLICATE_STALE_MINUTES, None)
+
+
+def set_duplicate_stale_minutes(value) -> None:
+    """Store the duplicates threshold. Caller validates and commits."""
+    _set_value(KEY_DUPLICATE_STALE_MINUTES, value)
+
+
+def delete_duplicate_stale_minutes() -> None:
+    """Remove the duplicates threshold row (Reset). Caller commits."""
+    row = db.session.get(Setting, KEY_DUPLICATE_STALE_MINUTES)
     if row is not None:
         db.session.delete(row)

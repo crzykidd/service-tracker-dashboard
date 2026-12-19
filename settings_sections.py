@@ -25,6 +25,7 @@ SECTIONS = (
     ('docker', 'Docker', 'sources'),
     ('streams', 'Streams', 'sources'),
     ('image-updates', 'Image updates', 'sources'),
+    ('duplicates', 'Duplicates', 'sources'),
     ('notifications', 'Notifications', 'integrations'),
     ('home-assistant', 'Home Assistant', 'integrations'),
     ('users', 'Users', 'access'),

@@ -1,0 +1,100 @@
+{# Settings -> Duplicates (PRD 26.5, design 2.5). Read-only in this release: STD lists Docker entries that look
+   like one container after a move or a rename. Nothing is merged, hidden or changed; the old entry keeps
+   reporting its real state. Server-rendered from stored matches (the page rescans first). #}
+{% from "partials/settings/_macros.html" import section_header, flash_slot, card_row, empty_state, save_bar with context %}
+{% set dt = duplicate_threshold %}
+{% set _origin_text = {'ui': 'set in the UI', 'file': 'from settings.yml', 'default': 'default'} %}
+<section id="section-duplicates" class="settings-section{% if (initial_section or settings_default_section) != 'duplicates' %} hidden{% endif %}">
+  {% call section_header('Duplicates', 'Docker entries that may be the same container after it moved to another host or was renamed.') %}
+    <p>
+      When a container starts on another host (or under another name) STD creates a new entry. If that entry looks like
+      one that has stopped, or has been silent for the time below, it is listed here with the reasons: the same name and
+      image, a shared hostname, a shared URL you or a label set, and so on.
+    </p>
+    <p>
+      STD never merges on its own and never changes the old entry: its checks and Home Assistant state keep showing that
+      it is down until you decide. Merging and dismissing a match arrive in a later release; this page only shows them.
+    </p>
+  {% endcall %}
+  {{ flash_slot('duplicates') }}
+
+  <form method="POST" action="{{ url_for('dashboard.save_duplicate_settings') }}" id="duplicates-form" data-unsaved-guard>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="settings-card">
+      <h3 class="settings-card-heading">Threshold</h3>
+      <label class="settings-label" for="duplicate-stale-minutes">Offer a match when the old entry has been silent for
+        <span class="backup-origin">{% if dt.env_name %}Set by environment (<code>{{ dt.env_name }}</code>){% else %}{{ _origin_text[dt.origin] }}{% endif %}</span></label>
+      <div class="flex gap-2 items-center">
+        <input type="number" id="duplicate-stale-minutes" name="duplicate_stale_minutes" class="input-clean" style="width:7rem"
+               min="{{ duplicate_min }}" max="{{ duplicate_max }}" step="1" required
+               value="{{ duplicate_form.value if duplicate_form else dt.value }}"{% if dt.env_name %} readonly{% endif %}>
+        <span>minutes</span>
+        {% if dt.origin == 'ui' %}<button type="submit" form="duplicates-reset" class="btn-ghost btn-sm" title="Delete the saved value and use {{ 'the settings.yml value' if dt.fallback_origin == 'file' else 'the default' }} ({{ dt.fallback }})">Reset</button>{% endif %}
+      </div>
+      <p class="settings-hint text-xs text-gray-400 mt-1">
+        A stopped or exited container counts at once. {{ duplicate_min }} to {{ duplicate_max }} minutes; the default is 30, long enough to ride out a notifier restart or a host reboot.
+        Not the same as <code>stale_after_minutes</code>, which drives the Container check.
+      </p>
+    </div>
+    {% if not dt.env_name %}{{ save_bar() }}{% endif %}
+  </form>
+  <form method="POST" action="{{ url_for('dashboard.reset_duplicate_settings') }}" id="duplicates-reset" class="hidden">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  </form>
+
+  <h3 class="settings-sub">Possible moves <span class="settings-hint-inline" data-duplicates-count>{{ open_duplicates }}</span></h3>
+  <form method="POST" action="{{ url_for('dashboard.scan_duplicates') }}" class="mb-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn-secondary btn-sm">Scan now</button>
+  </form>
+  {% if duplicate_matches %}
+    <div class="settings-card settings-card-list" id="duplicates-list">
+      {% for row in duplicate_matches %}
+      {% set m = row.match %}
+      {% call(part) card_row(attrs='data-match-id="' ~ m.id ~ '"') %}
+        {% if part == 'main' %}
+          <div class="settings-card-title">
+            <a href="{{ url_for('dashboard.edit_entry', id=m.new_entry.id) }}">{{ m.new_entry.display_name }}</a>
+            <span class="settings-hint-inline">{{ m.new_entry.host or 'no host' }}</span>
+            &larr; <a href="{{ url_for('dashboard.edit_entry', id=m.old_entry.id) }}">{{ m.old_entry.display_name }}</a>
+            <span class="settings-hint-inline">{{ m.old_entry.host or 'no host' }}</span>
+            <span class="settings-tag settings-tag--manual">{{ m.kind }}</span>
+          </div>
+          <div class="settings-card-summary">
+            Old entry: {{ m.old_entry.docker_status or 'status unknown' }}{% if row.silent is not none %}, last report {{ row.silent }} minute{{ '' if row.silent == 1 else 's' }} ago{% endif %}.
+            New entry: {{ m.new_entry.docker_status or 'status unknown' }}.
+          </div>
+          <ul class="settings-card-second" data-match-reasons>
+            {% for r in m.reasons %}<li data-strength="{{ r.strength }}">{{ r.text }}{% if r.strength == 'weak' %} (shown only){% endif %}</li>{% endfor %}
+          </ul>
+          {% if row.compare %}
+          <table class="settings-card-second text-xs mt-2" data-match-compare>
+            <thead><tr><th class="text-left pr-4">Field</th><th class="text-left pr-4">New ({{ m.new_entry.host or 'no host' }})</th><th class="text-left">Old ({{ m.old_entry.host or 'no host' }})</th></tr></thead>
+            <tbody>
+              {% for label, a, b in row.compare %}<tr><td class="pr-4">{{ label }}</td><td class="pr-4">{{ a }}</td><td>{{ b }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+          {% endif %}
+        {% endif %}
+      {% endcall %}
+      {% endfor %}
+    </div>
+  {% else %}
+    {{ empty_state('No possible moves. Entries that move host or are renamed show up here.', id='duplicates-empty') }}
+  {% endif %}
+
+  {% if duplicate_resolved %}
+  <h3 class="settings-sub">Resolved</h3>
+  <div class="settings-card settings-card-list" id="duplicates-resolved">
+    {% for m in duplicate_resolved %}
+    {% call(part) card_row(attrs='data-match-id="' ~ m.id ~ '"') %}
+      {% if part == 'main' %}
+        <div class="settings-card-title">{{ m.new_entry.display_name }} &larr; {{ m.old_entry.display_name }}
+          <span class="settings-tag settings-tag--legacy">{{ m.status }}</span></div>
+        <div class="settings-card-summary">{{ m.resolved_at.strftime('%Y-%m-%d %H:%M') if m.resolved_at else '' }}{% if m.resolved_by %} by {{ m.resolved_by }}{% endif %}</div>
+      {% endif %}
+    {% endcall %}
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>

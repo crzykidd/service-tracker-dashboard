@@ -46,6 +46,7 @@ from sqlalchemy.orm import joinedload, selectinload
 import api_keys
 import backups
 import check_form
+import duplicates
 import entry_rules
 import export_format
 import health_history
@@ -538,6 +539,29 @@ def _ha_context(channels):
             'ha_needs_channel': bool(published) and not live}
 
 
+def _duplicates_context(form):
+    """Settings -> Duplicates (PRD 26.5): rescan (DB only, under the upsert lock), then the stored open
+    matches with their evidence and comparison, the resolved history, the threshold and the nav badge
+    count. A scan failure never breaks the page: the stored matches are shown."""
+    try:
+        duplicates.scan_locked()
+    except Exception:
+        db.session.rollback()
+        logger.exception("Duplicate scan failed; showing the stored matches")
+    now = datetime.now()
+    matches = duplicates.open_matches()
+    return {
+        'duplicate_matches': [{'match': m, 'compare': duplicates.comparison(m),
+                               'silent': duplicates.silent_minutes(m.old_entry, now)} for m in matches],
+        'duplicate_resolved': duplicates.resolved_matches(),
+        'duplicate_threshold': duplicates.effective_threshold(current_app),
+        'duplicate_form': form,
+        'duplicate_min': duplicates.MIN_STALE_MINUTES,
+        'duplicate_max': duplicates.MAX_STALE_MINUTES,
+        'open_duplicates': len(matches),
+    }
+
+
 def _render_settings(*, section=None, open_modal=None, forms=None, status=200, **extra):
     """Render the Settings page. `forms['group']` (a failed Groups save) is shown in
     place of the stored groups, with its per-row errors, on the Groups section;
@@ -622,6 +646,7 @@ def _render_settings(*, section=None, open_modal=None, forms=None, status=200, *
                                  NotificationChannel.query.order_by(NotificationChannel.id).all()]
     ha = _ha_context(notification_channels_out)
     image_update_ctx = _image_update_settings_context()
+    duplicates_ctx = _duplicates_context(forms.get('duplicates'))
     return render_template(
         'settings.html',
          current_config=current_app.config['LOADED_SETTINGS'],
@@ -653,6 +678,7 @@ def _render_settings(*, section=None, open_modal=None, forms=None, status=200, *
          settings_default_section=settings_sections.DEFAULT,
          settings_aliases=settings_sections.ALIASES,
          **stream_ctx,
+         **duplicates_ctx,
          users=users,
          deleted_rows=_deleted_entry_rows(),
          detached_widgets=_detached_widget_rows(),
@@ -1486,6 +1512,7 @@ def edit_entry(id):
                                container_row=container_row,
                                **_edit_stream_context(entry),
                                **_image_update_edit_context(entry),
+                               duplicate_notices=duplicates.notices_for(entry.id) if entry.is_docker else [],
                                notifications_enabled=NotificationChannel.query.filter_by(
                                    enabled=True).first() is not None)
 
@@ -1852,6 +1879,50 @@ def save_image_update_settings():
         db.session.commit()
     flash("✅ Image update settings saved.", 'success')
     return _settings_redirect('image-updates')
+
+
+@dashboard_bp.route('/settings/duplicates', methods=['POST'])
+@login_required
+@is_admin_required
+def save_duplicate_settings():
+    """Save the duplicates threshold (minutes a silent old entry waits before it is offered). With the value
+    set by the environment the submission is ignored. An invalid number re-renders the section (400)."""
+    current = duplicates.effective_threshold(current_app)
+    if current['env_name']:
+        flash(f"Set by environment ({current['env_name']}); change it there.", 'warning')
+        return _settings_redirect('duplicates')
+    raw = request.form.get('duplicate_stale_minutes', '')
+    value, errors = duplicates.validate_minutes(raw)
+    if errors:
+        flash("Nothing was saved. The threshold " + errors[0]['message'] + ".", 'danger')
+        return _render_settings(section='duplicates', status=400, forms={'duplicates': {'value': raw}})
+    duplicates.save_threshold(value)
+    db.session.commit()
+    duplicates.scan_locked()
+    flash("Duplicate settings saved.", 'success')
+    return _settings_redirect('duplicates')
+
+
+@dashboard_bp.route('/settings/duplicates/reset', methods=['POST'])
+@login_required
+@is_admin_required
+def reset_duplicate_settings():
+    """Delete the saved threshold so it falls back to settings.yml or the default."""
+    duplicates.save_threshold(None)
+    db.session.commit()
+    duplicates.scan_locked()
+    flash("Threshold reset to its default.", 'success')
+    return _settings_redirect('duplicates')
+
+
+@dashboard_bp.route('/settings/duplicates/scan', methods=['POST'])
+@login_required
+@is_admin_required
+def scan_duplicates():
+    """Settings -> Duplicates -> Scan now. DB only; the page also rescans every time it renders."""
+    result = duplicates.scan_locked()
+    flash(f"Scan finished: {result['added']} new, {result['dropped']} no longer matching.", 'success')
+    return _settings_redirect('duplicates')
 
 
 def _dockerhub_context():

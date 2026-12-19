@@ -31,6 +31,7 @@ from werkzeug.exceptions import HTTPException
 import api_keys
 import backups
 import check_form
+import duplicates
 import entry_rules
 import export_format
 import health_history
@@ -58,6 +59,7 @@ from mgmt_schemas import (
     BackupRunRequest,
     BackupSettingsPut,
     CheckPatch,
+    DuplicatesSettingsPut,
     EntryCreate,
     EntryPatch,
     EntryUnlinkRequest,
@@ -1540,6 +1542,70 @@ def list_image_updates():
         abort(400, f"'state' must be one of: {', '.join(image_tags.STATES)}.")
     items = image_update.reference_report(state)
     return _page(items[offset:offset + limit], len(items), limit, offset)
+
+
+# --- possible moves and renames (PRD 26.5) --------------------------------------------
+
+
+def _duplicates_settings_payload():
+    eff = duplicates.effective_threshold(current_app)
+    return {"stale_minutes": eff["value"], "origin": eff["origin"]}
+
+
+@mgmt_bp.route("/settings/duplicates", methods=["GET"])
+@require_api_key("read")
+def get_duplicates_settings():
+    return jsonify(_duplicates_settings_payload())
+
+
+@mgmt_bp.route("/settings/duplicates", methods=["PUT"])
+@require_api_key("write")
+def put_duplicates_settings():
+    audit("duplicates_settings")
+    data = DuplicatesSettingsPut.model_validate(_json_body())
+    if data.stale_minutes is None:
+        return _fail([{"field": "stale_minutes", "message": "name stale_minutes"}])
+    value, errors = duplicates.validate_minutes(data.stale_minutes)
+    if errors:
+        return _fail(errors)
+    before = _duplicates_settings_payload()
+    env_name = duplicates.effective_threshold(current_app)["env_name"]
+    if env_name and value != before["stale_minutes"]:
+        return json_error(409, f"Set by environment ({env_name}); it cannot be changed here.")
+    if not env_name:
+        duplicates.save_threshold(value)
+        db.session.commit()
+        duplicates.scan_locked()        # open matches are re-evaluated against the new threshold
+    after = _duplicates_settings_payload()
+    audit("duplicates_settings", None, _diff(before, after))
+    return jsonify(after)
+
+
+@mgmt_bp.route("/duplicates", methods=["GET"])
+@require_api_key("read")
+def list_duplicates():
+    limit, offset = _page_args()
+    status = (request.args.get("status") or "open").strip().lower()
+    if status not in ("open", "dismissed", "merged", "all"):
+        abort(400, "'status' must be one of: open, dismissed, merged, all.")
+    if status == "open":
+        rows = duplicates.open_matches()
+    else:
+        rows = [m for m in duplicates.resolved_matches(limit=10000) if status in ("all", m.status)]
+        if status == "all":
+            rows = duplicates.open_matches() + rows
+    items = [duplicates.match_out(m) for m in rows[offset:offset + limit]]
+    return _page(items, len(rows), limit, offset)
+
+
+@mgmt_bp.route("/duplicates/scan", methods=["POST"])
+@require_api_key("write")
+def scan_duplicates():
+    audit("duplicates_scan")
+    result = duplicates.scan_locked()
+    open_now = duplicates.open_count()
+    audit("duplicates_scan", None, {"open": [None, open_now], **{k: [0, v] for k, v in result.items() if v}})
+    return jsonify({"ok": True, **result, "open": open_now})
 
 
 # --- ports in use (PRD 25) ---------------------------------------------------------------

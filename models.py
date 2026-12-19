@@ -1009,3 +1009,37 @@ class StreamLinkOffer(db.Model):
 
     stream = db.relationship(
         'InventoryStream', backref=db.backref('offers', lazy=True, cascade='all, delete-orphan'))
+
+
+class EntryMatch(db.Model):
+    """A possible move or rename: two Docker entries that look like one container (PRD 26.5).
+
+    `new_entry` is the row that is reporting now, `old_entry` the row that went quiet or stopped.
+    Detection (`duplicates.py`) creates `open` rows and never merges anything: the operator
+    answers (merge / dismiss arrive with phase c2). A row survives as the record of the answer.
+    `reasons` is the evidence list (`[{rule, strength, text}]`); `snapshot` is filled by a merge.
+    """
+    __tablename__ = 'entry_match'
+    __table_args__ = (
+        db.Index('ux_entry_match_pair', 'new_entry_id', 'old_entry_id', unique=True),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    new_entry_id = db.Column(db.Integer, db.ForeignKey('service_entry.id', ondelete='CASCADE'),
+                             nullable=False, index=True)
+    old_entry_id = db.Column(db.Integer, db.ForeignKey('service_entry.id', ondelete='CASCADE'),
+                             nullable=False, index=True)
+    kind = db.Column(db.String(8), nullable=False)             # move | rename
+    reasons = db.Column(db.JSON, nullable=False)
+    status = db.Column(db.String(10), nullable=False, default='open', server_default='open')
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
+    resolved_at = db.Column(db.DateTime, nullable=True)
+    resolved_by = db.Column(db.String(80), nullable=True)
+    snapshot = db.Column(db.JSON, nullable=True)
+
+    new_entry = db.relationship(
+        'ServiceEntry', foreign_keys=[new_entry_id],
+        backref=db.backref('matches_as_new', lazy=True, cascade='all, delete-orphan'))
+    old_entry = db.relationship(
+        'ServiceEntry', foreign_keys=[old_entry_id],
+        backref=db.backref('matches_as_old', lazy=True, cascade='all, delete-orphan'))

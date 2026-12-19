@@ -133,6 +133,7 @@
 | 0.123   | 2026-12-17 | 0.15.0 phase a2 (`prov-02`), on `dev`, unreleased: provenance surfaces. §8.7 gains the badge and Reset behaviour, §14.3 the `sources` field and the `reset` request field (entries and URL checks), §20.2 the export rule (a Docker entry exports only `ui_edit` values; check `enabled_source` / `settings_source`) and that import writes `ui_edit`; new §26.2. No schema change, no wire-contract change on register; the management API additions belong to API revision 10 (bumped in phase b). |
 | 0.124   | 2026-12-19 | 0.15.0 phase a3 (`fname-01`), on `dev`, unreleased: friendly name. New §5.16 (migration `a9c3e5b7d142`: `service_entry.friendly_name` and `friendly_name_source`), §26.3 (the field, its display sites and surfaces), and short notes in §8.7 (the field is a provenance field), §14.3 (`friendly_name`, `display_name`, `?q=`, `reset`), §14.7 (MCP), §15.5 (the host label compares display names), §17.3 (`name` / `entry_name` carry the display name, additive `container_name`), §17.4 (HA device name) and §20.2 (export and import). The register field and label (`dockernotifier.std.friendly_name`) are phase b. |
 | 0.125   | 2026-12-19 | 0.15.0 phase b (`labels-01`), on `dev`, unreleased: API revision 10, the register fields from labels. §18.1 revision 10 row (the label fields, null clearing, and the a2/a3 management API additions `sources`, `reset`, `friendly_name`, `display_name`), §22.1 and §22.2 (item 6 corrected, items 7 and 8 added: the per-field feature flags and notifier 0.10.0), new §26.4. Register contract: optional `description`, `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`, `url_checks`, `attributes`; explicit `null` clears a label-owned value; features `description`, `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`, `url_checks`, `attributes`, `label_clear`. No schema change. |
+| 0.126   | 2026-12-19 | 0.15.0 phase c1 (`moves-01`), on `dev`, unreleased: possible-move detection, detection only. New §5.17 (migration `b3e8c1a5d974`: the `entry_match` table), new §26.5 (the rules, the register-time hook, Settings → Duplicates, the Edit notices, the management API), §3.1 module layout (`duplicates.py`), §4 (the `duplicate_stale_minutes` setting), §18.1 revision 10 row extended (`GET /duplicates`, `POST /duplicates/scan`, `GET` / `PUT /settings/duplicates`, feature `duplicates`), §19.1 (fifteen sections, `duplicates` under Sources, nav badge), §26 intro. New `/api/v1` routes, MCP tools (`list_duplicates`, `get_duplicates_settings`, `scan_duplicates`, `set_duplicates_settings`); no register wire-contract change. Merge and dismiss are phase c2. |
 
 ---
 
@@ -336,6 +337,9 @@ image_update_ui.py  ← read-only view helpers for §24.8 (`image_update_info`, 
                       GitHub release-notes URL); Jinja globals; no registry call
 ports.py            ← pure: container ports in use across hosts and their conflicts (§25); `build_rows`,
                       `summarize`, `filter_rows`; shared by the `/ports` page and `GET /api/v1/ports`
+duplicates.py       ← possible moves and renames (§26.5): pure rules (`Facts`, `evaluate_pair`, `find_pairs`),
+                      the `duplicate_stale_minutes` setting, `refresh` / `scan_locked` / `on_register` over the
+                      `entry_match` table, and the read helpers the Settings page, the Edit notices and the API use
 image_repo.py       ← image repository link: pure `image_repo_url()` derivation (Docker Hub, GHCR, Quay,
                       lscr.io; None for anything else; reads `image_ref`) + the `image_repo_url` override rule
 view_helpers.py     ← grouping/sorting for dashboard views
@@ -424,7 +428,10 @@ docs/               ← PRD.md, HISTORY.md, FUTURE.md, decisions.md, screenshots
   the resulting config dict is stored on the app for downstream code to
   read. It is not re-read inside route handlers.
 
-The configuration surface is documented in the `README.md`.
+The configuration surface is documented in the `README.md`. `duplicate_stale_minutes` (env
+`DUPLICATE_STALE_MINUTES`, default 30, range 5-1440) is the one setting that is also saved in the
+database from Settings → Duplicates (precedence env > Settings > `settings.yml` > default, §26.5);
+`stale_after_minutes` stays `settings.yml` / env only.
 
 ---
 
@@ -660,6 +667,15 @@ where a URL check has a non-default setting; `enabled_source` stays NULL.
 nullable; `ui_edit`, `explicit_label` or NULL, as §5.15). No foreign key, so no index; no backfill (every
 row starts NULL / NULL). The display name is `ServiceEntry.display_name`: the friendly name when set,
 else `container_name`. Semantics in §26.3.
+
+### 5.17 Entry matches (migration `b3e8c1a5d974`)
+
+Table `entry_match`: a possible move or rename between two Docker entries (§26.5). `id`; `new_entry_id`
+and `old_entry_id` (foreign keys to `service_entry.id`, `ON DELETE CASCADE`, **each indexed in the same
+migration**, plus a unique index on the pair); `kind` (`move` / `rename`); `reasons` (JSON, the evidence
+list); `status` (`open` / `merged` / `dismissed`, default `open`); `created_at`; `resolved_at`,
+`resolved_by` and `snapshot` (JSON), which stay empty until phase c2 resolves a match. No backfill (new
+table). The ORM relationships `ServiceEntry.matches_as_new` / `matches_as_old` delete a match with its entry.
 
 ---
 
@@ -3149,7 +3165,7 @@ server supports and log it.
 | 7 | 0.13.1 | `GET /ports` rows: `ports_unknown` and `port_source`; `container_port`, `host_port` and `protocol` may be null when `ports_unknown` (§25) |
 | 8 | 0.13.4 | `GET` / `PUT /settings/image-updates`: read-only `dockerhub` `{configured, username, source}`, the optional Docker Hub login for the image check (§24.6, §24.7); the token is never returned and cannot be set over the API |
 | 9 | 0.14.0 | Register: optional `docker_health` (`starting`, `healthy`, `unhealthy`, `none`; absent = not reported) on the payload, feature `docker_health`; `docker_health` (read-only) in the entry detail `notifier` block; `use_docker_health` on checks (`PATCH /checks/<id>` for the container check, check responses, export `checks`). The Container check fails on `unhealthy` unless the switch is off (§13.8) |
-| 10 | 0.15.0 | Register: optional `description`, `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`, `url_checks` (nested `internal` / `external` probe settings, `extra="forbid"`) and `attributes` (§22, §26.4), one feature flag per key named after it; an explicit `null` clears a value a label set, and feature `label_clear` extends that to `internalurl`, `externalurl`, `image_icon`, `group_name`, `sort_priority` and the two health toggles. Entries: `friendly_name` (create, patch, responses, `?q=`) and `display_name`, read-only `sources` and `reset` on `PATCH /entries/<id>`, `sources` on checks and `reset` on `PATCH /checks/<id>` (§14.3, §26.2, §26.3); `display_name` on the health summary `failing` rows and the image-updates rows. All additive. |
+| 10 | 0.15.0 | Register: optional `description`, `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`, `url_checks` (nested `internal` / `external` probe settings, `extra="forbid"`) and `attributes` (§22, §26.4), one feature flag per key named after it; an explicit `null` clears a value a label set, and feature `label_clear` extends that to `internalurl`, `externalurl`, `image_icon`, `group_name`, `sort_priority` and the two health toggles. Entries: `friendly_name` (create, patch, responses, `?q=`) and `display_name`, read-only `sources` and `reset` on `PATCH /entries/<id>`, `sources` on checks and `reset` on `PATCH /checks/<id>` (§14.3, §26.2, §26.3); `display_name` on the health summary `failing` rows and the image-updates rows. Possible moves (§26.5): `GET /duplicates` (open matches, `?status=`), `POST /duplicates/scan`, `GET` / `PUT /settings/duplicates` (the threshold), feature `duplicates`. All additive. |
 
 ### 18.2 HA "Since" sensor and nightly database snapshot [`inv-02-ha-since-and-db-snapshot`] — Delivered
 
@@ -3627,7 +3643,7 @@ few validation errors that re-render instead of redirecting.
 
 ### 19.1 Information architecture
 
-Fourteen sections in six labelled groups, from `settings_sections.py` (`image-updates` was added by the image update check, §24.8):
+Fifteen sections in six labelled groups, from `settings_sections.py` (`image-updates` was added by the image update check, §24.8, and `duplicates` by §26.5):
 
 | Group | Section | Slug | Legacy `?section=` |
 |---|---|---|---|
@@ -3638,6 +3654,7 @@ Fourteen sections in six labelled groups, from `settings_sections.py` (`image-up
 | Sources | Docker (exposure interpreter) | `docker` | `exposure` |
 | Sources | Streams (incl. Blocked, Link offers) | `streams` | |
 | Sources | Image updates | `image-updates` | |
+| Sources | Duplicates (possible moves, §26.5; open count as an amber badge) | `duplicates` | |
 | Integrations | Notifications | `notifications` | |
 | Integrations | Home Assistant | `home-assistant` | |
 | Access | Users | `users` | |
@@ -4473,7 +4490,7 @@ containers (both in `docs/FUTURE.md`); the real listening ports of host-network 
 ## 26. v0.15.0 — Provenance, moves and label settings (In progress)
 
 Design: `docs/design/2026-11-22-moves-and-label-settings.md` (approved 2026-12-17). Phases a1, a2,
-a3, b (delivered, §26.4), c1, c2; the release is 0.15.0 at API revision 10. This section grows as the phases land;
+a3, b (delivered, §26.4), c1 (delivered, §26.5), c2; the release is 0.15.0 at API revision 10. This section grows as the phases land;
 only the delivered ones are described here.
 
 ### 26.1 Provenance core (phase a1, delivered on `dev`)
@@ -4595,3 +4612,46 @@ provenance came with a1 and a3.
    already use): replaced wholesale, never merged, never read in logic.
 6. **Notifier.** Notifier 0.10.0 will map the labels and send each key only when its flag is advertised
    (§22.2 item 8).
+
+### 26.5 Possible moves, detection only (phase c1, delivered on `dev`)
+
+Design §2. STD offers a *pair* (N, O) when two Docker entries look like one container: **N** is the entry
+reporting now (a new host, or a new name), **O** the entry that stopped or went quiet. This phase finds and
+lists pairs; it never merges, hides or changes an entry, and an open match does not touch O's checks, status
+or Home Assistant state (the operator wants to see O as down until they decide). Merge and dismiss are
+phase c2. The dashboard views show nothing (Q9): the Edit notices and the Settings badge are the surfaces.
+
+1. **Eligibility.** Both entries are active Docker entries (`source` notifier, not locked, not deleted) with
+   different `(host, container_name)`. **N** is fresh (`last_api_update` within `stale_after_minutes`) and has
+   not reported itself stopped. **O** reported a `docker_status` that is not `running` (counts at once, even
+   when still fresh), or has been silent for `duplicate_stale_minutes`. Two fresh running entries (active-active)
+   are never a pair. `kind` is `rename` on the same host, else `move`.
+2. **Evidence** (at least one strong, or two medium; `reasons` records every rule that fired):
+   strong: same `container_name` and image repository (`image_ref.parse`, tag dropped), a shared exposure
+   hostname, a shared internal / external URL that is `ui_edit` or `explicit_label` on both; medium: same
+   `stack_name` and repository, same name apart from case and `-` / `_` and the same repository, same friendly
+   name with `explicit_label` source on both (a `ui_edit` friendly name does not count); weak (listed, never a
+   trigger): a shared published host port and protocol, a shared network alias.
+3. **Threshold `duplicate_stale_minutes`** (default 30, 5-1440; separate from `stale_after_minutes`, which
+   drives the Container check). Precedence env `DUPLICATE_STALE_MINUTES` > Settings (database row) >
+   `settings.yml` > default; an out-of-range env or file value logs one warning and falls back to the default.
+   Settings → Duplicates and `PUT /settings/duplicates` refuse values outside the range (400); with the env
+   var set the field is read-only (409 from the API for another value). A change re-evaluates open matches.
+4. **When it runs.** (a) At register time when a new notifier row is created, inside `_UPSERT_LOCK`, DB only,
+   no network. (b) A later register of an existing row with no open match re-runs it, at most once per entry
+   per `duplicate_stale_minutes` (an in-memory throttle, reset on restart), so a silent O is found about that
+   long after N appears; a row that has an open match is re-validated on every register, which drops a match
+   whose O came back. (c) On demand: every render of the Settings page rescans, as do `Scan now` and
+   `POST /api/v1/duplicates/scan`. No background job. The scan is O(n): O is indexed by evidence key, so only
+   entries that share something are compared. A detection error is logged and never fails a register.
+5. **Dismissed and merged pairs** (written by c2) are never offered again, in either orientation; an open match
+   whose eligibility no longer holds, or whose entry was deleted, is dropped at the next scan or register.
+6. **Surfaces.** Settings → Duplicates (Sources group): the threshold field with its origin and Reset, the open
+   matches with their reasons and a side-by-side table of the fields that differ, `Scan now`, and a Resolved
+   history. An amber count badge on the Settings nav is one `COUNT` query. The Edit page of both entries shows
+   a notice ("Looks like X on host (exited, last report ...): reasons"; the old entry's page says it may have
+   moved to Y), with a link to the Settings section and no buttons. The three dashboard views are unchanged.
+7. **Management API and MCP** (API revision 10, feature `duplicates`): `GET /duplicates` (open matches with both
+   sides and the reasons, `?status=open|dismissed|merged|all`), `POST /duplicates/scan` (write; returns the
+   counts), `GET` / `PUT /settings/duplicates` (`{stale_minutes, origin}`). MCP: `list_duplicates`,
+   `get_duplicates_settings`, `scan_duplicates`, `set_duplicates_settings`. No MQTT topic.

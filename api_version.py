@@ -49,7 +49,9 @@ API_REVISION_HISTORY = (
      "externalurl, image_icon, group_name, sort_priority and the two health toggles); entries: "
      "friendly_name (create, patch, responses, ?q=) and display_name, sources (read-only) and "
      "reset on PATCH /entries/{id}, sources on checks and reset on PATCH /checks/{id}, "
-     "display_name on the health summary and image-updates rows"),
+     "display_name on the health summary and image-updates rows; possible moves and renames: GET "
+     "/duplicates, POST /duplicates/scan, GET and PUT /settings/duplicates (the threshold), feature "
+     "duplicates"),
 )
 
 # `streams` is advertised from 0.10.0 even though the endpoints land in a later
@@ -59,4 +61,6 @@ FEATURES = ("register", "management", "notifications", "streams", "backup", "imp
             # One flag per register field a label can set (API revision 10), named after the payload
             # key, plus `label_clear` for null-clearing the older label keys.
             "description", "friendly_name", "image_update_policy", "image_update_scope",
-            "image_tag_pattern", "image_repo_url", "url_checks", "attributes", "label_clear")
+            "image_tag_pattern", "image_repo_url", "url_checks", "attributes", "label_clear",
+            # Possible moves and renames (management API only).
+            "duplicates")

@@ -464,6 +464,9 @@ backups.py          ← backup settings (env > UI > settings.yml > default), sna
 provenance.py       ← pure per-field provenance rules (`ui_edit` > `explicit_label` > auto): `label_may_write`,
                       `auto_may_write`, `set_ui` (change-only UI/API writes); used by register, the Add/Edit
                       pages, the management API and `check_form`; `<field>_source` columns, PRD 5.15 / 26.1
+duplicates.py       ← possible moves/renames (PRD 26.5): pure rules (`evaluate_pair`, `find_pairs`), the
+                      `duplicate_stale_minutes` setting, `refresh` / `scan_locked` / `on_register` over `entry_match`;
+                      detection only (merge and dismiss are c2); register hook runs inside `_UPSERT_LOCK`, DB only
 image_update_ui.py  ← read-only view helpers for the image update badge, details line and Check now
                       (Jinja globals `image_update_info`, `image_updates_enabled`); reads stored state only
 widget_rules.py     ← widget plugin discovery + validation for the management API

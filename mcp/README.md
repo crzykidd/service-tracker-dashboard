@@ -118,13 +118,14 @@ Read (any key): `list_entries`, `get_entry`, `health_summary`,
 JSON, never any secret; STD API revision 4), `list_image_updates` (which image references
 have a newer image available; the image update check is off by default; STD API revision 5),
 `list_ports` (container ports in use across all hosts, with
-conflicts; STD API revision 6), `get_config` (secrets are masked), `server_info` (the
+conflicts; STD API revision 6), `list_duplicates` and `get_duplicates_settings` (Docker
+entries that look like one container after a move or rename; detection only; STD API revision 10), `get_config` (secrets are masked), `server_info` (the
 versions of this script and of your STD, and whether they match).
 
 Write (write key only): `create_manual_entry`, `update_entry`, `delete_entry`
 (soft by default), `unlink_entry`, `restore_entry`, `add_check`, `update_check`, `delete_check`,
 `run_checks`, `run_image_update_check` (check the registries for newer images now,
-throttled), `upsert_group`, `set_widget`, `remove_widget`,
+throttled), `scan_duplicates`, `set_duplicates_settings`, `upsert_group`, `set_widget`, `remove_widget`,
 `set_exposure_settings`, `test_notification_channel`, `purge_notification_channel`,
 `purge_entry_notifications`, `purge_stream_notifications`, `delete_notification_channel`,
 `update_notification_channel`, `scan_notification_orphans`, `clear_notification_orphans`, `update_stream`, `enable_stream`, `disable_stream`,

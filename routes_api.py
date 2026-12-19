@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from flask import Blueprint, current_app, jsonify, request
 from pydantic import ValidationError
 
+import duplicates
 import image_update
 import jobs
 import provenance
@@ -245,6 +246,10 @@ def upsert_service(canonical, app, fields_set=None):
     a toggle keeps its on/off value). `attributes` is observation: replaced when present,
     `{}` clears it.
 
+    Possible moves (PRD 26.5): `duplicates.on_register` runs just before the commit, inside
+    the lock, DB only; it records an open `entry_match` for a lookalike old entry and never
+    changes either entry. A failure there is logged and never fails the register.
+
     `register_field_ownership` (group and sort only): "user_wins"
     (default) is the provenance rule above; "notifier_wins" (deprecated)
     lets the label beat a UI edit, as before 0.15.0.
@@ -301,6 +306,7 @@ def upsert_service(canonical, app, fields_set=None):
 
     run_container_check = False
     nudge_image_check = False
+    created = False
     with _UPSERT_LOCK:
         group_obj = None
         group_name = canonical.get("group_name")
@@ -545,6 +551,7 @@ def upsert_service(canonical, app, fields_set=None):
             if canonical.get("attributes"):
                 entry.attributes = canonical["attributes"]
             db.session.add(entry)
+            created = True
             # Flush so entry.id is available for ServiceExposure FKs
             # before replace_exposures runs below.
             db.session.flush()
@@ -560,6 +567,9 @@ def upsert_service(canonical, app, fields_set=None):
         # Image update check: store image_info, then recompute this entry's state from the
         # stored reference row (no network). A new row (no previous reference) passes None.
         nudge_image_check = image_update.apply_register(entry, canonical, old_image_ref)
+
+        # Possible move or rename (PRD 26.5): DB only, inside the lock, never fails the register.
+        duplicates.on_register(entry, created)
 
         db.session.commit()
         if nudge_image_check:

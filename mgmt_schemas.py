@@ -290,6 +290,12 @@ class UpdateCheckSettingsPut(_Request):
     interval_hours: int | None = None   # whole hours, 1 or more
 
 
+class DuplicatesSettingsPut(_Request):
+    """The duplicates threshold: minutes a silent old entry waits before a possible move is offered."""
+
+    stale_minutes: int | None = None    # 5 to 1440; required
+
+
 class BackupJobPut(_Request):
     """One daily backup job. Omitted fields keep their value."""
 
@@ -950,6 +956,47 @@ class ImageReferenceOut(TypedDict):
 class UpdateCheckSettingsOut(TypedDict):
     enabled: bool
     interval_hours: int
+
+
+class DuplicatesSettingsOut(TypedDict):
+    stale_minutes: int               # default 30; a stopped container counts at once whatever this is
+    origin: str                      # env (DUPLICATE_STALE_MINUTES, read-only here) | ui | file | default
+
+
+class DuplicateReasonOut(TypedDict):
+    rule: str                        # same_name_image, shared_hostname, shared_url, same_stack_image, ...
+    strength: str                    # strong | medium | weak (weak is shown only, never a trigger)
+    text: str
+
+
+class DuplicateSideOut(TypedDict):
+    id: int
+    name: str                        # container_name
+    display_name: str                # friendly name, else name
+    host: str | None
+    docker_status: str | None
+    last_api_update: str | None      # server-local time
+
+
+class DuplicateOut(TypedDict):
+    id: int
+    kind: str                        # move | rename
+    status: str                      # open | dismissed | merged
+    strength: str                    # the best evidence: strong | medium
+    reasons: list[DuplicateReasonOut]
+    new: DuplicateSideOut            # the entry reporting now
+    old: DuplicateSideOut            # the entry that stopped or went quiet
+    created_at: str | None
+    resolved_at: str | None
+    resolved_by: str | None
+
+
+class DuplicateScanOut(TypedDict):
+    ok: bool
+    added: int
+    updated: int
+    dropped: int
+    open: int                        # open matches after the scan
 
 
 class ConfigOut(TypedDict):

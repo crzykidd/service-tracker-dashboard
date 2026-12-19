@@ -265,6 +265,7 @@ masked.
 | `health_raw_hours` | `HEALTH_RAW_HOURS` | `24` | Hours every check result is kept individually. After that, successes are merged per unbroken run per hour (hourly job at :05); failures are kept. |
 | `health_history_days` | `HEALTH_HISTORY_DAYS` | `7` | Days of check history kept (hourly job at :03). |
 | `stale_after_minutes` | `STALE_AFTER_MINUTES` | `5` | Minutes without a notifier update before a Docker entry is flagged stale and its container check fails. Manual, locked and stream entries are never stale. |
+| `duplicate_stale_minutes` | `DUPLICATE_STALE_MINUTES` | `30` | Minutes a Docker entry may stay silent before STD offers it as the old half of a [possible move or rename](#possible-moves-and-renames) (5 to 1440). An entry that reported itself stopped counts at once. Also editable in Settings → Sources → Duplicates, where an environment value shows read-only. |
 | `register_field_ownership` | `REGISTER_FIELD_OWNERSHIP` | `user_wins` | Who wins on `group_name` and `sort_priority`: `user_wins` keeps your UI edits, `notifier_wins` (deprecated in 0.15.0, logs a warning, will be removed) lets the label overwrite them. An invalid value falls back to `user_wins` with a warning. See [docs/register-api.md](docs/register-api.md#field-ownership-user_wins-vs-notifier_wins). |
 | `tile_show_host` | `TILE_SHOW_HOST` | `duplicates` | Host under the name on Tiled tiles and after it on Compact rows: `duplicates` (only when the same name exists on another host), `always` or `never`. |
 | `widget_background_reload` | `WIDGET_BACKGROUND_RELOAD` | `900` | Seconds between widget data refreshes. |
@@ -301,6 +302,7 @@ The MCP server has its own variables (`STD_URL`, `STD_API_KEY`, `STD_VERIFY_TLS`
 | Export: on/off, time, keep days, format (YAML or JSON) | same | on, 00:10, `backup_days_to_keep`, YAML |
 | Update check: on/off, interval in hours (min 1) | Settings → About, `PUT /api/v1/settings/update-check` | on, 6 |
 | Image update check: on/off, default scope | Settings → Sources → Image updates, `PUT /api/v1/settings/image-updates` | off, `any` |
+| Duplicates threshold (minutes) | Settings → Sources → Duplicates, `PUT /api/v1/settings/duplicates` | `duplicate_stale_minutes` (30) |
 | Layer directions and per-host overrides | Settings → Docker, `PUT /api/v1/settings/exposure` | `neither` |
 | Stream name, network filters, default checks, expected interval, missing-entry expiry | Settings → Streams, `PATCH /api/v1/streams/<id>` | per stream |
 | Notification channels, Home Assistant picks | Settings → Notifications, Settings → Home Assistant | none |
@@ -323,6 +325,7 @@ health_check_workers: 8
 health_raw_hours: 24
 health_history_days: 7
 stale_after_minutes: 5
+duplicate_stale_minutes: 30
 register_field_ownership: user_wins
 tile_show_host: duplicates
 widget_background_reload: 900
@@ -407,6 +410,20 @@ labels:
 
 The full payload, the validation rules, URL provenance and exposure semantics are in
 [docs/register-api.md](docs/register-api.md).
+
+#### Possible moves and renames
+
+When a container moves to another host, or is renamed, the notifier registers it as a new
+entry and the old one goes quiet. STD notices: if the old entry has stopped (or has been
+silent for `duplicate_stale_minutes`, default 30) and the new one shares real evidence with
+it (the same name and image, a shared hostname, a shared URL you or a label set, the same
+stack and image plus a near-identical name, ...), the pair is listed in Settings → Sources →
+**Duplicates** (an amber count on the nav) with the reasons and a side-by-side of what
+differs, and both entries' Edit pages show a notice. **This release only detects.** STD
+never merges, hides or changes either entry on its own, and the old entry keeps showing
+that it is down until you decide; merging and dismissing a match arrive in a later release.
+The same list is `GET /api/v1/duplicates`, with `POST /api/v1/duplicates/scan` and the
+MCP tools `list_duplicates` / `scan_duplicates`.
 
 #### Image update check
 
@@ -710,6 +727,10 @@ curl -s -H "Authorization: Bearer $KEY" "$STD/api/v1/whoami"
 | GET | `/api/v1/image-updates` | read | Image references and their update state |
 | POST | `/api/v1/image-updates/run` | write | Check for newer images now |
 | GET | `/api/v1/ports` | read | Container ports in use across all hosts |
+| GET | `/api/v1/settings/duplicates` | read | Duplicates threshold |
+| PUT | `/api/v1/settings/duplicates` | write | Change the duplicates threshold |
+| GET | `/api/v1/duplicates` | read | Possible moves and renames |
+| POST | `/api/v1/duplicates/scan` | write | Look for possible moves now |
 | GET | `/api/v1/settings/backup` | read | Backup settings, with each value's origin |
 | PUT | `/api/v1/settings/backup` | write | Change the backup settings |
 | GET | `/api/v1/backups` | read | List backup files |

@@ -253,6 +253,27 @@ OPERATIONS: tuple = (
                    "entry's image (once per 15 minutes per image; backoff is ignored). 429 when throttled, "
                    "with `Retry-After` and `details.retry_after_seconds`; 409 when the check is off or the "
                    "entry has no image to check."),
+    Op("GET", "/settings/duplicates", "read", "Duplicates threshold", S.DuplicatesSettingsOut,
+       description="`stale_minutes` (5 to 1440, default 30): how long an old Docker entry must have been silent "
+                   "before a possible move or rename is offered. A container that reported itself stopped counts "
+                   "at once. `origin` is `env` (pinned by `DUPLICATE_STALE_MINUTES`, read-only), `ui`, `file` "
+                   "(settings.yml) or `default`."),
+    Op("PUT", "/settings/duplicates", "write", "Change the duplicates threshold", S.DuplicatesSettingsOut,
+       request=S.DuplicatesSettingsPut, errors=(409,),
+       description="`stale_minutes` is required (whole minutes, 5 to 1440). Open matches are re-evaluated against "
+                   "the new value. 409 when the environment variable pins the value and the request asks for "
+                   "another one."),
+    Op("GET", "/duplicates", "read", "Possible moves and renames", S.Page[S.DuplicateOut],
+       params=_PAGE + (Param("status", {"type": "string", "enum": ["open", "dismissed", "merged", "all"]},
+                             "Which matches to list (default `open`)."),),
+       description="Pairs of Docker entries that look like one container after a move to another host or a "
+                   "rename: `new` is the entry reporting now, `old` the one that stopped or went quiet, with the "
+                   "evidence in `reasons` (`strong`, `medium`, or `weak` = shown only). Detection never changes "
+                   "either entry. Only matches between two active entries are listed."),
+    Op("POST", "/duplicates/scan", "write", "Look for possible moves now", S.DuplicateScanOut,
+       description="Rescans every active, unlocked Docker entry (database only, no network) and updates the open "
+                   "matches: new pairs are added, pairs that no longer qualify are dropped, a dismissed pair is "
+                   "never offered again. Also runs when a new entry registers and when the Settings page opens."),
     Op("GET", "/settings/backup", "read", "Backup settings", S.BackupSettingsOut,
        description="The folder and the two daily jobs (`snapshot`, `export`), each value with its `origin`: "
                    "`env` (pinned by an environment variable, read-only), `ui` (saved in Settings), `file` "

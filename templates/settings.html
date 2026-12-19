@@ -14,6 +14,7 @@
 {% set _stale = stale_streams or 0 %}
 {% set _offers = open_offers or 0 %}
 {% set _deleted = deleted_rows|length if deleted_rows else 0 %}
+{% set _dups = open_duplicates or 0 %}
 <div id="settings-root" class="settings-root max-w-screen-2xl mx-auto py-8 px-6"
      data-initial-section="{{ initial_section }}"
      data-open-modal="{{ open_modal }}"
@@ -35,6 +36,8 @@
           {% if _stale %}<span class="settings-nav-badge settings-nav-badge--bad" title="{{ _stale }} stale">{{ _stale }}</span>{% endif %}
           {% if _offers %}<span class="settings-nav-badge settings-nav-badge--warn" title="{{ _offers }} open link offer{{ '' if _offers == 1 else 's' }}">&#8596;{{ _offers }}</span>{% endif %}
         </span>
+        {% elif slug == 'duplicates' and _dups %}
+        <span class="settings-nav-badges"><span class="settings-nav-badge settings-nav-badge--warn" title="{{ _dups }} possible move{{ '' if _dups == 1 else 's' }}">{{ _dups }}</span></span>
         {% elif slug == 'home-assistant' and ha_needs_channel %}
         <span class="settings-nav-badges"><span class="settings-nav-dot" title="Entries are ticked but no enabled channel publishes discovery"></span><span class="sr-only">No channel publishes discovery</span></span>
         {% elif slug == 'backup' and backup_attention %}
@@ -55,7 +58,7 @@
           {% for slug, label, group in settings_sections if group == gkey %}
           <option value="{{ slug }}"{% if slug == (initial_section or settings_default_section) %} selected{% endif %}>{{ label }}
             {%- if slug == 'streams' and (_pending or _stale) %} ({% if _pending %}{{ _pending }} new{% endif %}{% if _pending and _stale %}, {% endif %}{% if _stale %}{{ _stale }} stale{% endif %})
-            {%- elif slug == 'deleted' and _deleted %} ({{ _deleted }}){% endif %}</option>
+            {%- elif slug == 'duplicates' and _dups %} ({{ _dups }}){%- elif slug == 'deleted' and _deleted %} ({{ _deleted }}){% endif %}</option>
           {% endfor %}
         </optgroup>
         {% endfor %}
@@ -82,6 +85,7 @@
       {% include "partials/settings/docker.html" %}
       {% include "partials/settings/streams.html" %}
       {% include "partials/settings/image_updates.html" %}
+      {% include "partials/settings/duplicates.html" %}
       {% include "partials/settings/notifications.html" %}
       {% include "partials/settings/home_assistant.html" %}
       {% include "partials/settings/users.html" %}

@@ -459,6 +459,20 @@ def build_server(client: StdClient, scope: str, version_info: dict | None = None
             kind=kind, host=host, q=query, conflicts="true" if conflicts_only else None))
 
     @read_tool
+    def list_duplicates(status: str = "open", limit: int = 200, offset: int = 0) -> dict:
+        """List possible moves and renames: pairs of Docker entries that look like one container after it moved to another host or was renamed. Detection only: STD never merges, hides or changes either entry, and the old entry keeps showing its real (down) state.
+
+        status: open (default) | dismissed | merged | all. Returns {items, total, limit, offset}; each item has id, kind (move | rename), status, strength (strong | medium), reasons [{rule, strength, text}] (weak reasons are shown only, never a trigger), new {id, name, display_name, host, docker_status, last_api_update} (the entry reporting now), old {...} (the entry that stopped or went quiet), created_at.
+        The threshold is in get_duplicates_settings; scan_duplicates rescans now.
+        """
+        return client.request("GET", "/duplicates", params=dict(status=status, limit=limit, offset=offset))
+
+    @read_tool
+    def get_duplicates_settings() -> dict:
+        """The duplicates threshold: {stale_minutes, origin}. An old Docker entry is offered as the other half of a possible move once it has been silent for stale_minutes (5 to 1440, default 30); a container that reported itself stopped counts at once. origin is env (DUPLICATE_STALE_MINUTES, read-only) | ui | file | default."""
+        return client.request("GET", "/settings/duplicates")
+
+    @read_tool
     def backup_settings() -> dict:
         """The backup settings: the folder and the two daily jobs (snapshot, export), each value with its origin (env | ui | file | default; env means pinned by an environment variable and read-only), plus last_runs and next_runs by kind."""
         return client.request("GET", "/settings/backup")
@@ -624,6 +638,16 @@ def build_server(client: StdClient, scope: str, version_info: dict | None = None
         """Ask STD to check the image registries for newer images now. Without entry_id every image is checked (at most once per hour); with it only that entry's image (at most once per 15 minutes per image). Returns {ok, queued, requested_at} at once: the check runs in the background, so read the result a little later with list_image_updates or get_entry. A 429 means it was throttled (see Retry-After); a 409 means the check is switched off or the entry has no image to check."""
         return client.request("POST", "/image-updates/run",
                               json=None if entry_id is None else {"entry_id": entry_id})
+
+    @write_tool
+    def scan_duplicates() -> dict:
+        """Look for possible moves and renames now (database only, no network): new pairs are added, pairs that no longer qualify are dropped, a dismissed pair is never offered again. Returns {ok, added, updated, dropped, open}; read the matches with list_duplicates."""
+        return client.request("POST", "/duplicates/scan")
+
+    @write_tool
+    def set_duplicates_settings(stale_minutes: int) -> dict:
+        """Set the duplicates threshold: minutes (5 to 1440) an old Docker entry must have been silent before a possible move is offered. A 409 means DUPLICATE_STALE_MINUTES pins it. Returns {stale_minutes, origin}."""
+        return client.request("PUT", "/settings/duplicates", json={"stale_minutes": stale_minutes})
 
     @write_tool
     def run_checks(entry_id: int) -> dict:

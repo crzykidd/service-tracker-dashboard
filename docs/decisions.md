@@ -5,6 +5,41 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-19 — 0.15.0 phase c1 (move detection): calls made while building
+
+- **N must be fresh and not reported-stopped (the design only says "fresh").** Two fresh stopped entries would
+  otherwise be a pair both ways round. Combined with "O stopped, or silent for the threshold", every pair has
+  exactly one orientation. An N with no `docker_status` at all counts (older notifier payloads).
+- **An O with no `last_api_update` counts as silent** (never reported; it matches `is_docker_status_stale`).
+- **Normalized-name medium rule only fires when the names differ**; with equal names the strong rule already
+  covers it, so it would just double-count.
+- **Settings renders rescan every time** (not only when Settings → Duplicates is the section shown): the page
+  renders every section and the section is chosen client-side, so the server cannot tell. The rescan is DB only,
+  takes `_UPSERT_LOCK`, commits, and a failure falls back to the stored matches. The nav badge and the section
+  count are therefore fresh. Lists and counts also join both entries and skip soft-deleted ones, so a deletion
+  hides a match before the next rescan.
+- **The register hook revalidates a row that has an open match on every register**, and re-checks a row with
+  none at most once per `duplicate_stale_minutes` (in-memory, per entry id). The design said "no `entry_match`
+  row"; "no open match" is used so a dismissed pair for one O does not stop a different O being found.
+- **The hook scans all active Docker entries and filters to pairs naming the registering entry** (one code path,
+  tens to hundreds of rows, two queries); exposures are read with a direct query, not the relationship, because
+  `replace_exposures` deletes in bulk without refreshing the loaded collection.
+- **A Docker entry that is the O side is not locked out of being N elsewhere**; both roles are evaluated per entry.
+- **Settings → Duplicates sits in the Sources group after Image updates**, as a new section (the existing
+  section-order and count tests were extended for it). `Scan now`, Reset and the threshold form are plain POSTs.
+- **`GET /duplicates` takes `?status=open|dismissed|merged|all`** (default open); only open exist until c2.
+  `PUT /settings/duplicates` is idempotent under an env pin (same value = 200, another = 409) and rescans.
+- **MCP gets four tools** (`list_duplicates`, `get_duplicates_settings`, `scan_duplicates`,
+  `set_duplicates_settings`); `tests/test_mcp_server.py`'s tool sets and call table list them.
+- **Existing tests touched unavoidably:** `tests/test_streams.py` (the pinned alembic head),
+  `tests/test_friendly_name.py` (its migration test downgraded `-1` from head, which is now this phase's
+  migration; it downgrades to its own previous head instead) and `tests/test_settings_layout.py` (fifteen
+  sections, the order list).
+- **No dashboard marker, and the Q9 FUTURE.md entry is not written here**: the design parks it "when c1 ships" but
+  this phase must not touch `docs/FUTURE.md`; c2 removes and adds FUTURE.md sections together.
+
+---
+
 ## 2026-12-19 — 0.15.0 phase b (settings from labels): calls made while building
 
 - **`url_checks` payload names follow `UrlCheckSettings`**: `mode`, `interval_seconds`, `timeout_seconds`,

@@ -64,6 +64,11 @@ user_remember_days: 30
 # locked and stream entries are never stale. The notifier re-scans every 60 s by default.
 stale_after_minutes: 5
 
+# Minutes a Docker entry may stay silent before STD offers it as the "old" side of a possible
+# move or rename (Settings -> Duplicates). A container that reports itself stopped counts at once.
+# 5 to 1440; can be set as DUPLICATE_STALE_MINUTES in ENV, or in Settings -> Duplicates.
+duplicate_stale_minutes: 30
+
 # Seconds to wait for a URL health check before giving up. A service can
 # override this on its edit page. Can be set as HEALTH_CHECK_TIMEOUT in ENV.
 health_check_timeout: 5

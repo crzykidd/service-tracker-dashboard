@@ -485,7 +485,7 @@ def test_migration_adds_the_columns_and_downgrades(tmp_path):
             == [(None, None)]
     finally:
         con.close()
-    _alembic(tmp_path, db_path, "downgrade", "-1")
+    _alembic(tmp_path, db_path, "downgrade", PREVIOUS_HEAD)
     con = sqlite3.connect(db_path)
     try:
         cols = {r[1] for r in con.execute("PRAGMA table_info(service_entry)")}
