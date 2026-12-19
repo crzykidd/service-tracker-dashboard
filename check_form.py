@@ -625,3 +625,23 @@ def new_service_check(values):
     _assign(check, values)
     check.ha_exclude = bool(values.get("ha_exclude"))
     return check
+
+
+def reset_url_check(check):
+    """Hand a URL check back to its label or to defaults (PRD 8.7): the probe settings return to
+    their defaults and `settings_source` becomes NULL; the on/off switch keeps its value but
+    `enabled_source` becomes NULL, so a later label may drive it and nothing turns itself off.
+    Returns True when anything changed. The caller commits."""
+    before = (_settings_tuple(check), check.settings_source, check.enabled_source)
+    check.mode = CHECK_MODE_STATUS
+    check.interval_seconds = None
+    check.timeout_seconds = None
+    check.verify_tls = True
+    check.cert_min_days = None
+    check.last_cert_expires_at = None
+    check.settings_source = None
+    check.enabled_source = None
+    changed = (_settings_tuple(check), check.settings_source, check.enabled_source) != before
+    if changed:
+        check.last_checked_at = None
+    return changed

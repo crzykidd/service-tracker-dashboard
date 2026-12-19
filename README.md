@@ -382,6 +382,11 @@ labels:
   description, repository link) is never overwritten by a register or a label; a value that came
   from a label follows that label. `register_field_ownership: notifier_wins` (labels beat
   your edits) is deprecated and will be removed.
+  On a Docker entry's Edit page every such field shows where its value came from (`set in UI`,
+  `from label` or `auto`), with a **Reset** button while it is yours: Reset hands it back to its
+  label or to the automatic value. The management API reports the same as `sources` and takes
+  `reset`. Exports and imports keep your values only: a value that came from a label is not exported
+  (compose supplies it again), and what an import sets counts as set in the UI.
 - **Lock (ignore notifier updates)** on an entry's Edit page stops register from
   touching it.
 - A container that stops reporting for `stale_after_minutes` is flagged **stale**, and

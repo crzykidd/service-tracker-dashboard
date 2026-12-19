@@ -1390,6 +1390,39 @@ def _text_or_none(value):
     return value or None
 
 
+@dashboard_bp.route('/edit/<int:id>/reset/<field>', methods=['POST'])
+@login_required
+@is_admin_required
+def reset_entry_field(id, field):
+    """The Reset link beside a "set in UI" badge (PRD 8.7): hand one field back to its label or
+    to auto. `field` is an entry field of `entry_rules.RESETTABLE`, or `internal` / `external`
+    to reset that URL check's settings and ownership. The next register refills the value from
+    the label (or the image); nothing else on the page is saved."""
+    entry = ServiceEntry.active().filter(ServiceEntry.id == id).first_or_404()
+    referrer = safe_redirect_target(request.args.get('ref'), url_for('dashboard.dashboard'))
+    back = redirect(url_for('dashboard.edit_entry', id=id, ref=referrer))
+    if field in ('internal', 'external'):
+        check = entry.url_check(field)
+        changed = check_form.reset_url_check(check) if check is not None else False
+        what = f"{field.capitalize()} check settings"
+    elif field in entry_rules.RESETTABLE:
+        changed = entry_rules.reset_field(entry, field)
+        if field in entry_rules.IMAGE_UPDATE_RESET_FIELDS:
+            image_update.recompute_entry(entry)
+        if field in entry_rules.RESET_URL_FIELDS:
+            synthesizer.synthesize_for_entry(entry)
+        what = field.replace('_', ' ')
+    else:
+        abort(404)
+    if changed:
+        entry.last_updated = datetime.now()
+        db.session.commit()
+        flash(f"Reset {what}: a label or the automatic value fills it at the next register.", 'success')
+    else:
+        flash(f"{what[0].upper()}{what[1:]} was already automatic.", 'info')
+    return back
+
+
 @dashboard_bp.route('/edit/<int:id>', methods=['GET', 'POST'])
 @login_required
 @is_admin_required

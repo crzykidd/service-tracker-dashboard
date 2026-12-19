@@ -22,11 +22,13 @@ import yaml
 from flask import current_app, has_app_context
 from pydantic import BaseModel, ConfigDict
 
+import provenance
 import settings_store
 from models import (
     SOURCE_MANUAL,
     SOURCE_NOTIFIER,
     SOURCE_STREAM,
+    URL_CHECK_KINDS,
     Group,
     InventoryStream,
     NotificationChannel,
@@ -50,6 +52,8 @@ YAML_HEADER = """\
 #     exposure observations, stream snapshots
 #   - settings.yml and environment variables (api_token, retention days, ...)
 #   - soft-deleted entries (they are in Settings -> Deleted; a database snapshot has them)
+#   - a Docker entry's values that came from a label or are automatic (they return at the next
+#     register); only what was set in the UI is written
 """
 
 # Config keys that must never leave the database even if a channel type grew one.
@@ -169,6 +173,10 @@ class CheckRecord(_Rec):                # HealthCheck.to_config(), same keys
     cert_min_days: int | None = None
     ha_exclude: bool = False
     use_docker_health: bool = True          # container check; an older export without it means true
+    # Who owns a URL check's on/off switch and probe settings (PRD 8.7). `auto` = nobody chose (NULL).
+    # Absent in an older file: import treats a value that differs from the default as `ui_edit`.
+    enabled_source: Literal["ui_edit", "explicit_label", "auto"] | None = None
+    settings_source: Literal["ui_edit", "explicit_label", "auto"] | None = None
 
 
 class EntryRecord(_Rec):
@@ -280,6 +288,16 @@ def _url_value(entry, which):
     return UrlValue(value=value, source=source)
 
 
+def _check_record(check):
+    """A check as exported: its configuration plus, for a URL check, who owns its on/off switch and
+    its probe settings (`auto` when nobody chose), so a label-owned toggle stays label-owned."""
+    rec = CheckRecord(**check.to_config())
+    if check.kind in URL_CHECK_KINDS:
+        rec.enabled_source = check.enabled_source or "auto"
+        rec.settings_source = check.settings_source or "auto"
+    return rec
+
+
 def _entry_record(entry):
     source = entry.source or SOURCE_NOTIFIER
     if source == SOURCE_STREAM:
@@ -297,26 +315,35 @@ def _entry_record(entry):
     else:
         kind = "docker"
         identity = EntryIdentity(container_name=entry.container_name, host=entry.host)
-    # image_icon: a Docker entry's icon is rewritten on every register unless it is locked.
-    icon_owned = kind != "docker" or bool(entry.is_static)
+    # A Docker entry exports a value only when the operator set it (source `ui_edit`): a value from a
+    # label or an automatic one comes back at the next register, and importing it would freeze it.
+    # Manual and stream entries have no register, so every value they hold is the operator's (PRD 20.2).
+    # So does a locked Docker entry: register skips it, so nothing would ever supply the value again.
+    def owned(source_column):
+        return (kind != "docker" or bool(entry.is_static)
+                or getattr(entry, source_column) == provenance.UI_EDIT)
+
     widget = None
     if entry.widget is not None:
         widget = WidgetRef(widget_name=entry.widget.widget_name, widget_url=entry.widget.widget_url)
     return EntryRecord(
         kind=kind, identity=identity, is_static=bool(entry.is_static),
-        description=entry.description or None,
-        image_icon=(entry.image_icon or None) if icon_owned else None,
-        image_repo_url=entry.image_repo_url or None,
+        description=(entry.description or None) if owned("description_source") else None,
+        image_icon=(entry.image_icon or None) if owned("image_icon_source") else None,
+        image_repo_url=(entry.image_repo_url or None) if owned("image_repo_url_source") else None,
         image_update_policy=(entry.image_update_policy if kind == "docker"
+                             and owned("image_update_policy_source")
                              and (entry.image_update_policy or "auto") != "auto" else None),
-        image_update_scope=entry.image_update_scope if kind == "docker" else None,
-        image_tag_pattern=(entry.image_tag_pattern or None) if kind == "docker" else None,
-        group=entry.group.group_name if entry.group else None,
-        sort_priority=entry.sort_priority,
+        image_update_scope=(entry.image_update_scope if kind == "docker"
+                            and owned("image_update_scope_source") else None),
+        image_tag_pattern=((entry.image_tag_pattern or None) if kind == "docker"
+                           and owned("image_tag_pattern_source") else None),
+        group=entry.group.group_name if entry.group and owned("group_source") else None,
+        sort_priority=entry.sort_priority if owned("sort_priority_source") else None,
         internalurl=_url_value(entry, "internalurl"),
         externalurl=_url_value(entry, "externalurl"),
         ha_publish=bool(entry.ha_publish), widget=widget,
-        checks=[CheckRecord(**c.to_config()) for c in entry.checks])
+        checks=[_check_record(c) for c in entry.checks])
 
 
 def _entry_sort_key(rec):

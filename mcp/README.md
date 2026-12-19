@@ -150,6 +150,10 @@ change, and send `null` to clear a value. Errors come back as tool errors that
 keep the API's message and details, for example `HTTP 409 (conflicts with the
 current state): ...`.
 
+Both also take `reset` in `fields`: a list of field names for `update_entry` (hand them back to their
+label or to auto; `get_entry` shows each field's `sources`) and `true` for a URL check in
+`update_check`.
+
 Every change made through a write key is recorded in STD's audit log
 (Settings → Audit log) under the key's name.
 

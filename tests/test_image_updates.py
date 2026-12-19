@@ -1194,7 +1194,9 @@ def test_operator_fields_round_trip_through_export_and_import(app, client, keys)
     read, write = keys
     with app.app_context():
         e = add_entry("x", "ghcr.io/o/app:1.0.0", image_update_policy="tags", image_update_scope="minor",
-                      image_tag_pattern=r"1\..*", digest=D1, info={"version": "1"})
+                      image_tag_pattern=r"1\..*", digest=D1,
+                      image_update_policy_source="ui_edit", image_update_scope_source="ui_edit",
+                      image_tag_pattern_source="ui_edit", info={"version": "1"})
         add_entry("plain", "ghcr.io/o/plain:1.0.0", host="h2")
     resp = client.get("/api/v1/export?format=json", headers=read)
     doc = json.loads(resp.data)

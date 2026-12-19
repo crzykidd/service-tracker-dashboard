@@ -205,6 +205,9 @@ class EntryPatch(_Request):
     image_update_policy: str | None = None
     image_update_scope: str | None = None    # any | minor | patch; null = the global default
     image_tag_pattern: str | None = None     # regex (full match) for the tag model; null/"" clears it
+    # Hand fields back to their label or to auto (revision 10): the value is cleared and its source
+    # becomes null. Names: see `EntryOut.sources`. Cannot name a field that is also set in the same request.
+    reset: list[str] | None = None
 
 
 class CheckPatch(_Request):
@@ -227,6 +230,7 @@ class CheckPatch(_Request):
     cert_min_days: int | None = None         # URL and http service checks; null clears it
     ha_exclude: bool | None = None           # any check; true removes its Home Assistant entity
     use_docker_health: bool | None = None    # container check only; false ignores Docker's healthcheck
+    reset: bool | None = None                # URL checks only: true restores the probe settings to their defaults and drops label ownership of both settings and on/off (the on/off value is kept); not combinable with other fields
 
 
 # Notifier-owned entry fields. A PATCH naming any of them is a 400.
@@ -237,7 +241,7 @@ NOTIFIER_OWNED_FIELDS = frozenset({
     "published_ports", "exposures", "internalurl_source", "externalurl_source",
     "notifier", "notifier_reported_group_name", "notifier_reported_sort_priority",
     "health", "checks", "widget", "group_id", "stale", "deleted_at", "image_update",
-    "image_info", "image_running_digest",
+    "image_info", "image_running_digest", "sources",
 })
 
 
@@ -524,6 +528,7 @@ class CheckOut(TypedDict):
     dns_expected_answer: str | None
     cert_min_days: int | None        # certificate-expiry minimum (https checks); null = off
     cert_expires_at: str | None      # leaf cert notAfter last seen, ISO 8601 UTC Z; null if unknown
+    sources: dict[str, str | None] | None   # URL checks: {"enabled", "settings"} = ui_edit | explicit_label | null; null on other kinds
     ha_exclude: bool                 # true: not published to Home Assistant
     use_docker_health: bool          # container check: fail on Docker's unhealthy (revision 9); meaningless on other kinds
     consecutive_failures: int
@@ -628,6 +633,7 @@ class EntryOut(TypedDict):
     externalurl: str | None
     internalurl_source: str | None   # ui_edit | explicit_label | synthesized | null
     externalurl_source: str | None
+    sources: dict[str, str | None]   # per field: ui_edit | explicit_label | synthesized (URLs) | null (auto); see docs/register-api.md
     icon: str | None
     image_repo_url: str | None       # operator override (null: derived from the image fields)
     image_repo_link: str | None      # the link shown: the override, else derived, else null

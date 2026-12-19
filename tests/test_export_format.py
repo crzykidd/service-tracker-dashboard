@@ -53,7 +53,7 @@ def seeded(app, client, register):
         sonarr.is_static = True                      # locked: its icon is operator state
         sonarr.externalurl, sonarr.externalurl_source = "https://sonarr.example", "ui_edit"
         sonarr.ha_publish = True
-        sonarr.description = "TV"
+        sonarr.description = "TV"                    # no source: a locked entry exports it anyway
         widget = Widget(widget_name="sonarr", widget_url="http://sonarr:8989", widget_fields=["queue"],
                         widget_api_key=WIDGET_KEY)
         db.session.add(widget)
@@ -120,9 +120,10 @@ def test_header_and_validation(app, seeded):
 def test_docker_entry_keeps_only_operator_state(app, seeded):
     grafana = _entry(_export(app), "grafana")
     assert grafana.kind == "docker" and grafana.identity.host == "h1"
-    assert grafana.image_icon is None                # unlocked: rewritten on every register
+    assert grafana.image_icon is None                # not set in the UI: rewritten on every register
     assert grafana.internalurl is None and grafana.externalurl is None   # label + synthesized URLs
-    assert grafana.group == "Monitoring" and grafana.sort_priority == 5
+    # Group and sort came from the label (explicit_label): compose supplies them again.
+    assert grafana.group is None and grafana.sort_priority is None
     assert [c.kind for c in grafana.checks] == ["internal_url", "external_url", "container"]
 
 

@@ -2,6 +2,16 @@
 
 {% block content %}
 {% macro fv(name, default) %}{{ form[name] if form is not none and name in form else default }}{% endmacro %}
+{# Per-field provenance (PRD 8.7): where a Docker entry's value came from, and Reset while the UI owns it.
+   The Reset button belongs to the hidden form `reset-form` at the end of the page (a form cannot nest). #}
+{% macro prov_reset(field, name=none) %}{% if entry.is_docker %}<button type="submit" form="reset-form" formaction="{{ url_for('dashboard.reset_entry_field', id=entry.id, field=field, ref=ref) }}" class="prov-reset text-xs text-blue-400 hover:underline" title="Hand {{ name or field }} back to its label or the automatic value">Reset</button>{% endif %}{% endmacro %}
+{% macro prov_badge(source, field, name=none) %}
+  {%- if entry.is_docker %}
+    {% set _t = {'ui_edit': ('set in UI', 'text-blue-300 bg-blue-900/40 border-blue-700'), 'explicit_label': ('from label', 'text-amber-200 bg-amber-900/40 border-amber-700')}.get(source, ('auto', 'text-gray-300 bg-gray-800/60 border-gray-600')) %}
+    <span class="prov-badge text-xs border rounded px-2 py-0.5 {{ _t[1] }}" data-prov="{{ source or 'auto' }}" data-prov-field="{{ field }}">{{ _t[0] }}</span>
+    {%- if source == "ui_edit" %}{{ prov_reset(field, name) }}{% endif %}
+  {%- endif %}
+{% endmacro %}
 <div class="flex justify-center px-4 py-8">
   <div class="w-full max-w-3xl">
     <h1 class="text-3xl font-bold text-center mb-8">Edit Service Entry</h1>
@@ -76,6 +86,7 @@
           <label for="internal_url" class="block text-sm font-medium text-dashboard-secondary mb-1">
             Internal URL
             {{ url_source_badge(entry.internalurl_source) }}
+            {% if entry.internalurl_source == "ui_edit" %}{{ prov_reset("internalurl", "the internal URL") }}{% endif %}
           </label>
           <input type="url" name="internalurl" id="internal_url" class="form-input" value="{{ fv('internalurl', entry.internalurl or '') }}">
           <p class="edit-helper">Clearing this field resets provenance and re-allows synthesis from exposure observations.</p>
@@ -85,6 +96,7 @@
           <label for="external_url" class="block text-sm font-medium text-dashboard-secondary mb-1">
             External URL
             {{ url_source_badge(entry.externalurl_source) }}
+            {% if entry.externalurl_source == "ui_edit" %}{{ prov_reset("externalurl", "the external URL") }}{% endif %}
           </label>
           <input type="url" name="externalurl" id="external_url" class="form-input" value="{{ fv('externalurl', entry.externalurl or '') }}">
         </div>
@@ -99,7 +111,7 @@
       <h3 class="edit-section-heading">Grouping &amp; Display</h3>
       <div class="edit-section-fields">
         <div>
-          <label class="block text-sm font-medium text-dashboard-secondary mb-1.5">Group</label>
+          <label class="block text-sm font-medium text-dashboard-secondary mb-1.5">Group {{ prov_badge(entry.group_source, "group", "the group") }}</label>
 
           <div class="group-mode-tabs mb-2">
             <input type="radio" id="select_existing" name="group_mode" value="existing" {% if form is none or form.get('group_mode') != 'new' %}checked{% endif %} onclick="toggleGroupMode()" class="sr-only">
@@ -121,19 +133,19 @@
         </div>
 
         <div>
-          <label for="sort_priority" class="block text-sm font-medium text-dashboard-secondary mb-1">Sort Priority</label>
+          <label for="sort_priority" class="block text-sm font-medium text-dashboard-secondary mb-1">Sort Priority {{ prov_badge(entry.sort_priority_source, "sort_priority", "the sort priority") }}</label>
           <input type="number" name="sort_priority" id="sort_priority" class="form-input" value="{{ fv('sort_priority', entry.sort_priority if entry.sort_priority is not none else '') }}">
           <p class="edit-helper">Optional. Lower numbers show up higher in group listings.</p>
         </div>
 
         <div>
-          <label for="icon_image" class="block text-sm font-medium text-dashboard-secondary mb-1">Icon Image</label>
+          <label for="icon_image" class="block text-sm font-medium text-dashboard-secondary mb-1">Icon Image {{ prov_badge(entry.image_icon_source, "icon", "the icon") }}</label>
           <input type="text" name="image_icon" id="icon_image" class="form-input" value="{{ fv('image_icon', entry.image_icon or '') }}">
           <p class="edit-helper">Filename of the SVG icon (e.g., service.svg). Will try to match automatically from the application name above.</p>
         </div>
 
         <div>
-          <label for="image_repo_url" class="block text-sm font-medium text-dashboard-secondary mb-1">Image repo URL</label>
+          <label for="image_repo_url" class="block text-sm font-medium text-dashboard-secondary mb-1">Image repo URL {{ prov_badge(entry.image_repo_url_source, "image_repo_url", "the image repo URL") }}</label>
           <input type="url" name="image_repo_url" id="image_repo_url" maxlength="512" class="form-input" value="{{ fv('image_repo_url', entry.image_repo_url or '') }}">
           <p class="edit-helper">Optional. Overrides the repository link derived from the Docker image (Docker Hub, GHCR, Quay, LinuxServer); needed for any other registry. Clear it to go back to the derived link.</p>
         </div>
@@ -145,14 +157,14 @@
           <input type="hidden" name="image_update_form" value="1">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="image_update_policy" class="block text-sm font-medium text-dashboard-secondary mb-1">Policy</label>
+              <label for="image_update_policy" class="block text-sm font-medium text-dashboard-secondary mb-1">Policy {{ prov_badge(entry.image_update_policy_source, "image_update_policy", "the update policy") }}</label>
               <select name="image_update_policy" id="image_update_policy" class="form-input">
                 {% set _pol = fv('image_update_policy', entry.image_update_policy or 'auto') %}
                 {% for val, lbl in _iue.policies %}<option value="{{ val }}" {% if _pol == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
               </select>
             </div>
             <div>
-              <label for="image_update_scope" class="block text-sm font-medium text-dashboard-secondary mb-1">Scope</label>
+              <label for="image_update_scope" class="block text-sm font-medium text-dashboard-secondary mb-1">Scope {{ prov_badge(entry.image_update_scope_source, "image_update_scope", "the update scope") }}</label>
               <select name="image_update_scope" id="image_update_scope" class="form-input">
                 {% set _sc = fv('image_update_scope', entry.image_update_scope or '') %}
                 {% for val, lbl in _iue.scopes %}<option value="{{ val }}" {% if _sc == val %}selected{% endif %}>{{ lbl }}{% if val == '' %} ({{ _iue.default_scope }}){% endif %}</option>{% endfor %}
@@ -160,7 +172,7 @@
             </div>
           </div>
           <div class="mt-3">
-            <label for="image_tag_pattern" class="block text-sm font-medium text-dashboard-secondary mb-1">Tag pattern</label>
+            <label for="image_tag_pattern" class="block text-sm font-medium text-dashboard-secondary mb-1">Tag pattern {{ prov_badge(entry.image_tag_pattern_source, "image_tag_pattern", "the tag pattern") }}</label>
             <input type="text" name="image_tag_pattern" id="image_tag_pattern" maxlength="200" class="form-input font-mono" placeholder="e.g. \d+\.\d+\.\d+-alpine" value="{{ fv('image_tag_pattern', entry.image_tag_pattern or '') }}">
             <p class="edit-helper">Optional regular expression; a tag must match it in full to count as newer. Leave empty to follow the running tag's own shape.</p>
             <p class="edit-helper" data-image-update-matches>
@@ -234,6 +246,8 @@ data-stream="{{ 1 if entry.is_stream else 0 }}"
         </button>
       </div>
     </form>
+    {# Target of every Reset button (provenance badges, PRD 8.7); they set their own formaction. #}
+    <form id="reset-form" method="POST" class="hidden"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
 
     {% if notifications_enabled %}
     {# ── Purge and republish to MQTT / Home Assistant (PRD 17.5) ── #}

@@ -118,6 +118,11 @@ Rules:
 - `networks`, `exposed_ports` and `published_ports` omitted from a payload leave the stored
   values alone; sending `[]` (or `null`) replaces them.
 - An unlocked manual entry the notifier adopts keeps what you set on the Add page.
+- The Edit page shows each Docker entry field's source (`set in UI`, `from label`, `auto`) and a
+  **Reset** button for your own values; `GET /api/v1/entries/{id}` returns the same map as
+  `sources`, and `PATCH` takes `reset: [field, ...]` (a URL check takes `reset: true`). Reset clears the
+  value and its source, so the next register refills it from the label or the image. These management
+  API additions belong to API revision 10.
 
 The `register_field_ownership` setting only matters for group and sort priority:
 

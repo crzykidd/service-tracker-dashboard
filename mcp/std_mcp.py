@@ -55,13 +55,13 @@ SCRIPT_URL = "https://raw.githubusercontent.com/crzykidd/service-tracker-dashboa
 ENTRY_PATCH_FIELDS = {
     "name", "host", "description", "group", "internalurl", "externalurl",
     "icon", "image_repo_url", "sort_priority", "locked", "ha_publish",
-    "image_update_policy", "image_update_scope", "image_tag_pattern",
+    "image_update_policy", "image_update_scope", "image_tag_pattern", "reset",
 }
 CHECK_PATCH_FIELDS = {
     "enabled", "name", "check_type", "target", "mode", "interval_seconds",
     "timeout_seconds", "verify_tls",
     "dns_name", "dns_record_type", "dns_expected_rcode", "dns_expected_answer",
-    "cert_min_days", "ha_exclude", "use_docker_health",
+    "cert_min_days", "ha_exclude", "use_docker_health", "reset",
 }
 
 
@@ -547,7 +547,9 @@ def build_server(client: StdClient, scope: str, version_info: dict | None = None
 
         Allowed: name, host (manual entries only), description, group (group name; null ungroups), internalurl, externalurl, icon, image_repo_url (http(s) override for the image repository link; null clears it), sort_priority, locked, ha_publish (true publishes the entry's device to Home Assistant, default false; only matters when a notification channel has Add to Home Assistant on).
         Docker entries also take the image update settings: image_update_policy (auto | tags | digest | off), image_update_scope (any | minor | patch; null = the global default) and image_tag_pattern (a full-match regex for the tag model; null clears it).
+        reset: a list of field names handed back to their label or to auto (description, group, icon, sort_priority, image_repo_url, internalurl, externalurl, image_update_policy, image_update_scope, image_tag_pattern): the value is cleared and the next register refills it from the label or the image. get_entry's `sources` says which fields you own (ui_edit), which a label wrote (explicit_label) and which are automatic (null).
         Docker-owned fields of notifier entries are rejected. A URL you edit here is protected from being overwritten by the notifier.
+        A value you set here is yours (source ui_edit): a label or the notifier no longer overwrites it until you reset it.
         Example fields: {"description": "Media server", "group": "Media", "externalurl": null}
         """
         return client.request("PATCH", f"/entries/{entry_id}",
@@ -605,6 +607,7 @@ def build_server(client: StdClient, scope: str, version_info: dict | None = None
         cert_min_days (URL checks and http service checks, 1..365; null clears it) fails the check when the https certificate has fewer days left, e.g. a URL check on https://em-pve01.crzynet.me:8006/ with {"cert_min_days": 7}; Proxmox's self-signed certificate with verify_tls false still reports its expiry. It is a 400 on tcp, ping and dns checks.
         The dns_* fields apply to service checks of type dns (target is then the DNS server), e.g. {"check_type": "dns", "target": "10.100.16.16", "dns_name": "em-pve01.crzynet.me", "dns_record_type": "A", "dns_expected_answer": "10.100.17.10"}; dns_expected_answer null clears it (rcode only).
         URL checks (internal/external) accept enabled, mode, interval_seconds, timeout_seconds, verify_tls, cert_min_days and ha_exclude; container checks accept enabled, interval_seconds, ha_exclude and use_docker_health (false ignores Docker's healthcheck, so a running-but-unhealthy container stays Up); service checks accept everything.
+        {"reset": true} on a URL check (alone) restores its probe settings to the defaults and hands the settings and the on/off switch back to their label (the on/off value is kept); `sources` in the result shows who owns each.
         Example fields: {"enabled": false}  or  {"mode": "body", "interval_seconds": 60}
         """
         return client.request("PATCH", f"/checks/{check_id}",

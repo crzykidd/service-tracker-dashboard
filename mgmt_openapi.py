@@ -113,7 +113,12 @@ OPERATIONS: tuple = (
        "entry's device to Home Assistant discovery (default false). Docker entries also take "
        "`image_update_policy` (`auto`, `tags`, `digest`, `off`), `image_update_scope` (`any`, `minor`, "
        "`patch`; null = the global default) and `image_tag_pattern` (a full-match regex for the tag "
-       "model; null clears it)."),
+       "model; null clears it). `reset` is a list of field names (`description`, `group`, `icon`, `sort_priority`, "
+       "`image_repo_url`, `internalurl`, `externalurl`, `image_update_policy`, `image_update_scope`, "
+       "`image_tag_pattern`) handed back to their label or to auto: the value is cleared and its `sources` entry "
+       "becomes null, so the next register refills it from the label or the image. A name cannot also be set "
+       "in the same request. `sources` in the response says where each value came from (`ui_edit`, "
+       "`explicit_label`, `synthesized` for URLs, null for auto)."),
     Op("DELETE", "/entries/{id}", "write", "Delete an entry (soft) or remove it for good",
        S.EntryOut | S.PermanentDeleteOut,
        params=(Param("permanent", _BOOL, "Permanently remove an entry that is already deleted."),
@@ -150,7 +155,9 @@ OPERATIONS: tuple = (
        "enabled, mode, interval, timeout, verify and cert_min_days (null clears it); container checks take enabled, interval and use_docker_health (false ignores Docker's healthcheck); "
        "service checks take everything (the dns_* fields only make sense on a dns check; "
        "cert_min_days only on an http check). `ha_exclude` (true removes the check's Home "
-       "Assistant entity) is allowed on every kind of check."),
+       "Assistant entity) is allowed on every kind of check. `reset: true` (URL checks only, alone in the request) "
+       "restores the probe settings to their defaults and drops label ownership of both the settings and the "
+       "on/off switch (the on/off value is kept); `sources` in the response shows who owns what."),
     Op("DELETE", "/checks/{id}", "write", "Delete a service check", S.CheckDeleteOut,
        errors=(404, 409), description="Only service checks can be deleted; disable the others."),
     Op("POST", "/entries/{id}/checks/run", "write", "Check now", S.RunRequestedOut,

@@ -46,6 +46,7 @@ import export_format
 import image_tags
 import image_update
 import notify
+import provenance
 import settings_store
 import streams
 import synthesizer
@@ -62,6 +63,7 @@ from export_format import (
 from extensions import db
 from models import (
     CHECK_KIND_CONTAINER,
+    CHECK_MODE_STATUS,
     NAME_SOURCE_UI_EDIT,
     SOURCE_MANUAL,
     SOURCE_NOTIFIER,
@@ -533,6 +535,7 @@ class FieldDiff:
     kind: str                           # "missing" | "differs"
     note: str | None = None
     applicable: bool = True             # False: shown, never applied (design 6.4)
+    extra: dict | None = None           # not shown, not hashed: a URL check's file sources, written with it
 
     def to_dict(self):
         return {"field": self.field, "file": self.file, "local": self.local, "kind": self.kind,
@@ -692,6 +695,23 @@ def _check_cfg(cfg):
     return out
 
 
+def _file_check_sources(check):
+    """Who owns a URL check's on/off switch and probe settings, from a file's CheckRecord:
+    `{"enabled", "settings"}`, each `ui_edit` | `explicit_label` | None (auto). A file written before
+    the sources existed has none: a value that differs from the default is the operator's, else auto
+    (design 3.6)."""
+    def pick(recorded, changed):
+        if recorded is None:
+            return provenance.UI_EDIT if changed else None
+        return None if recorded == "auto" else recorded
+
+    settings_changed = (check.mode != CHECK_MODE_STATUS or check.interval_seconds is not None
+                        or check.timeout_seconds is not None or check.verify_tls is False
+                        or check.cert_min_days is not None)
+    return {"enabled": pick(check.enabled_source, bool(check.enabled)),
+            "settings": pick(check.settings_source, settings_changed)}
+
+
 def _service_key(cfg):
     name = _norm(cfg.get("name") if isinstance(cfg, dict) else cfg.name)
     target = _norm(cfg.get("target") if isinstance(cfg, dict) else cfg.target)
@@ -738,7 +758,9 @@ def _check_diffs(rec, entry, diffs, notes):
             continue
         if local_cfg == file_cfg:
             continue
-        diffs.append(FieldDiff(label, file_cfg, local_cfg, MISSING if local_cfg == fresh_cfg else DIFFERS))
+        extra = _file_check_sources(check) if check.kind in URL_CHECK_KINDS else None
+        diffs.append(FieldDiff(label, file_cfg, local_cfg, MISSING if local_cfg == fresh_cfg else DIFFERS,
+                               extra=extra))
 
 
 def _entry_diffs(rec, entry, L, D):
@@ -1568,23 +1590,36 @@ class _Applier:
         if kind == CHECK_KIND_CONTAINER:
             values["use_docker_health"] = cfg.get("use_docker_health") is not False
         check_form.apply_check_values(check, values)
+        if diff.extra and kind in URL_CHECK_KINDS:
+            check.enabled_source = diff.extra["enabled"]
+            check.settings_source = diff.extra["settings"]
 
     def _write_entry_field(self, entry, diff):
         name, value = diff.field, diff.file
+        # Everything the import sets is operator state: `ui_edit` (PRD 8.7), so an imported value
+        # survives the next register. Back to the default (the `auto` policy) is auto, not a choice.
         if name == "group":
             entry.group_id = self._group_named(value).id
+            entry.group_source = provenance.UI_EDIT
         elif name == "sort_priority":
             entry.sort_priority = value
+            entry.sort_priority_source = provenance.UI_EDIT
         elif name == "description":
             entry.description = value.strip()[:entry_rules.DESCRIPTION_MAX]
+            entry.description_source = provenance.UI_EDIT if entry.description else None
         elif name == "image_icon":
             entry.image_icon = entry_rules.resolve_icon(value)[0] or None
+            entry.image_icon_source = provenance.UI_EDIT if entry.image_icon else None
         elif name == "image_repo_url":
             entry.image_repo_url = value.strip() or None
+            entry.image_repo_url_source = provenance.UI_EDIT if entry.image_repo_url else None
         elif name in ("image_update_policy", "image_update_scope", "image_tag_pattern"):
             setattr(entry, name, value.strip() or None)
             if name == "image_update_policy" and not entry.image_update_policy:
                 entry.image_update_policy = "auto"
+            chosen = (entry.image_update_policy != "auto" if name == "image_update_policy"
+                      else bool(getattr(entry, name)))
+            setattr(entry, f"{name}_source", provenance.UI_EDIT if chosen else None)
             image_update.recompute_entry(entry)
         elif name == "is_static":
             entry.is_static = bool(value)

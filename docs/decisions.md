@@ -5,6 +5,33 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-17 — 0.15.0 phase a2 (provenance surfaces): calls made while building
+
+- **Badges and Reset on Docker entries only.** Manual and stream entries have no label to hand a value
+  back to, so Reset would only clear the field; they show no badges. The URL fields keep their older
+  "Edited in UI / Explicit label / Synthesized" badge and gain a Reset button while `ui_edit`.
+- **Reset is a POST route** (`/edit/<id>/reset/<field>`), not part of the Edit form, so it never saves
+  the rest of the page (unsaved edits are lost, as with any navigation). The buttons use the HTML `form`
+  attribute to submit a hidden form after the main one (forms cannot nest).
+- **Reset of a URL check keeps the on/off value.** Settings return to defaults (`status`, no interval,
+  no timeout, verify TLS, no cert minimum); `enabled_source` and `settings_source` become NULL; `enabled`
+  is not touched, so a reset never turns a check off (same reasoning as Q5). `reset: true` on
+  `PATCH /checks/{id}` must be alone in the request.
+- **`reset` beside other fields is allowed on entries**, but naming a field in both `reset` and the
+  same request is a 400. `sources` is read-only (in `NOTIFIER_OWNED_FIELDS`).
+- **API revision stays 9.** The a2 API additions (`sources`, `reset`) are documented as part of
+  revision 10; the bump and the `API_REVISION_HISTORY` row land in phase b with the rest of the revision.
+- **Export: a locked Docker entry exports every value** (orchestrator review). Register skips a
+  locked entry, so a label or automatic value on it would never come back after an import; only an
+  unlocked Docker entry limits its export to `ui_edit` values. A "No group"
+  choice (`group_source = ui_edit`, no group) cannot be expressed in the file, so it is not exported.
+- **Check sources in the file** use `auto` for NULL, because the writer drops null fields and an absent key
+  must keep meaning "older file". Imported check sources ride on `FieldDiff.extra` (not shown, not
+  hashed) and are applied after the check values; a check whose values already match is not touched.
+- **Image-update policy `auto` on import** records no source (the default is auto, as in a1).
+
+---
+
 ## 2026-12-17 — 0.15.0 phase a1 (provenance core): calls made while building
 
 - **Group on the Edit page.** The old handler fell back to a real group named `zz_none` whenever no

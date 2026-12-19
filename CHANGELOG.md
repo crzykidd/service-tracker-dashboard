@@ -13,11 +13,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A register that omits `networks`, `exposed_ports` or `published_ports` no longer clears them.** An absent key now leaves the stored value alone (an explicit `[]` still clears it).
 - **"No group" sticks.** The Edit page's group list now starts with **No group**; an entry you leave ungrouped there stays ungrouped when the container's `group_name` label registers. Saving the Edit page without touching the group no longer moves an ungrouped entry into a hidden `zz_none` group.
 
+### Added
+
+- **See where each setting came from, and reset it.** A Docker entry's Edit page now marks the group, sort priority, icon, image repo URL and image-update settings as **set in UI**, **from label** or **auto**, and each URL check's on/off switch and probe settings the same way. While a value is yours there is a **Reset** button that hands it back to its label (or the automatic value); the next register refills it. Resetting a URL check restores its default settings and keeps its on/off state.
+- **Management API: `sources` and `reset`.** Entries and URL checks report where each value came from (`ui_edit`, `explicit_label`, `synthesized`, or null for auto), and `PATCH /entries/{id}` takes `reset: ["icon", "group", ...]` while `PATCH /checks/{id}` takes `reset: true` on a URL check. The MCP `update_entry` and `update_check` tools pass `reset` through.
+
 ### Changed
 
 - **A label now moves a group or sort priority it set itself.** Under `register_field_ownership: user_wins` (the default) a group or sort priority that came from a label follows that label when it changes; one you set in the UI or API is still never overwritten. Before, the first value stuck even when it came from a label.
 - **Adopted manual entries keep their settings.** When the notifier adopts an entry you added by hand, the icon, group, sort priority and check toggles you set stay; labels used to overwrite them.
 - **Upgrading keeps your edits protected.** A migration records which existing values are yours (a group or sort priority that differs from what the notifier reported, an icon that differs from the one derived from the image, a description, repository link, image-update setting or non-default check setting). A label-set icon cannot be told apart from your own, so one set by an `icon` label is kept as if you chose it; use the entry's Edit page to change it.
+- **Exports keep only what you set.** A Docker entry's export now carries a value only when you set it in the UI or API; values that came from a label or are automatic are left out (compose supplies them again), as URLs already were. Manual and stream entries, and locked Docker entries (register never refreshes them), still export everything. URL checks now carry `enabled_source` and `settings_source` so a toggle that came from a label stays label-owned after an import; older files still import.
+- **Imported values count as yours.** Whatever an import writes to an entry (icon, group, sort priority, description, repository link, image-update settings) is now set in the UI, so the next register no longer overwrites it.
 
 ### Deprecated
 

@@ -215,7 +215,7 @@ def test_openapi_lists_the_field(client):
 
 def test_export_carries_the_override_for_every_kind(app):
     with app.app_context():
-        _docker(image_repo_url="https://git.lan/d")
+        _docker(image_repo_url="https://git.lan/d", image_repo_url_source="ui_edit")
         m = ServiceEntry(container_name="shelf", source="manual", last_updated=datetime.now(),
                          image_repo_url="https://git.lan/m")
         none = ServiceEntry(container_name="plain", host="h", source="manual", last_updated=datetime.now())

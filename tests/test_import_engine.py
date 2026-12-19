@@ -110,16 +110,18 @@ def seed_source(app, client, register):
         grafana.ha_publish = True
         ext = grafana.url_check("external")
         ext.enabled, ext.interval_seconds, ext.timeout_seconds = True, 120, 5
+        ext.enabled_source = ext.settings_source = "ui_edit"
         sonarr = ServiceEntry.query.filter_by(container_name="sonarr").one()
         sonarr.is_static = True
         sonarr.externalurl, sonarr.externalurl_source = "https://sonarr.example", "ui_edit"
         sonarr.ha_publish = True
-        sonarr.description = "TV"
+        sonarr.description, sonarr.description_source = "TV", "ui_edit"
         widget = Widget(widget_name="sonarr", widget_url="http://sonarr:8989", widget_fields=["queue"],
                         widget_api_key="widget-SECRET-key")
         db.session.add(widget)
         sonarr.widget = widget
-        ServiceEntry.query.filter_by(container_name="radarr").one().group = home
+        radarr = ServiceEntry.query.filter_by(container_name="radarr").one()
+        radarr.group, radarr.group_source = home, "ui_edit"
         ServiceEntry.query.filter_by(container_name="trashed").one().deleted_at = datetime.now()
         shelf = ServiceEntry(host=None, container_name="shelf", source="manual", last_updated=datetime.now(),
                              internalurl="http://shelf.lan", internalurl_source="ui_edit", image_icon="shelf.svg",

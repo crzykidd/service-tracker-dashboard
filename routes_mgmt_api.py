@@ -501,6 +501,7 @@ def _entry_snapshot(entry):
         "image_update_policy": entry.image_update_policy or "auto",
         "image_update_scope": entry.image_update_scope,
         "image_tag_pattern": entry.image_tag_pattern or None,
+        **{f"sources.{k}": v for k, v in entry_rules.sources_of(entry).items()},
     }
 
 
@@ -509,6 +510,8 @@ def _check_snapshot(check):
     cfg.pop("kind", None)
     cfg["ha_exclude"] = bool(check.ha_exclude)
     cfg["use_docker_health"] = bool(check.use_docker_health)
+    cfg["sources.enabled"] = check.enabled_source
+    cfg["sources.settings"] = check.settings_source
     return cfg
 
 
@@ -765,6 +768,15 @@ def patch_entry(id):
         errors.append({"field": "locked", "message": "locked must be true or false"})
     if "ha_publish" in sent and data.ha_publish is None:
         errors.append({"field": "ha_publish", "message": "ha_publish must be true or false"})
+    reset = list(dict.fromkeys(data.reset or []))
+    for name in reset:
+        if name not in entry_rules.RESETTABLE:
+            errors.append({"field": "reset", "message": f"unknown field {name!r}; use one of: "
+                                                        + ", ".join(entry_rules.RESETTABLE)})
+        elif name in sent:
+            errors.append({"field": "reset", "message": f"{name} cannot be set and reset in the same request"})
+        elif name in entry_rules.IMAGE_UPDATE_RESET_FIELDS and not entry.is_docker:
+            errors.append({"field": "reset", "message": "image update settings apply to Docker entries only"})
     if errors:
         return _fail(errors)
 
@@ -816,6 +828,10 @@ def patch_entry(id):
                 provenance.set_ui(entry, "image_tag_pattern", new_pattern)
             # Local recompute from the stored reference row: no registry call.
             image_update.recompute_entry(entry)
+        for name in reset:
+            entry_rules.reset_field(entry, name)
+        if entry_rules.IMAGE_UPDATE_RESET_FIELDS.intersection(reset):
+            image_update.recompute_entry(entry)
         if "ha_publish" in sent and data.ha_publish is not None:
             entry.ha_publish = data.ha_publish
         if "locked" in sent and data.locked is not None:
@@ -824,7 +840,7 @@ def patch_entry(id):
             if was_locked and not entry.is_static and entry.container_check is not None:
                 entry.container_check.last_checked_at = None
         entry.last_updated = datetime.now()
-        if new_urls:
+        if new_urls or {"internalurl", "externalurl"}.intersection(reset):
             # A cleared URL has source NULL; refill from any exposure rows.
             synthesizer.synthesize_for_entry(entry)
         changes = _diff(before, _entry_snapshot(entry))
@@ -962,6 +978,18 @@ def patch_check(id):
     sent = data.model_fields_set
     if (resp := _require_active(entry)) is not None:
         return resp
+    if "reset" in sent:
+        if data.reset is not True or check.kind not in URL_CHECK_KINDS:
+            return _fail([{"field": "reset", "message": "reset must be true, and applies to URL checks only"}])
+        if len(sent) > 1:
+            return _fail([{"field": "reset", "message": "reset cannot be combined with other fields"}])
+        with routes_api._UPSERT_LOCK:
+            before = _check_snapshot(check)
+            check_form.reset_url_check(check)
+            changes = _diff(before, _check_snapshot(check))
+            db.session.commit()
+        audit("check", id, changes)
+        return jsonify(check_out(entry, check))
 
     if check.kind in URL_CHECK_KINDS:
         allowed, label = _URL_CHECK_PATCHABLE, "a URL check"

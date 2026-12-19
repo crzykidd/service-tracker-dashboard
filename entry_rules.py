@@ -164,3 +164,58 @@ def set_url(entry, which, new):
     setattr(entry, attr, new)
     setattr(entry, f"{attr}_source", synthesizer.SOURCE_UI_EDIT if new else None)
     return True
+
+
+# --- Reset to label/auto (PRD 8.7, design 3.3 rule 7) ----------------------------------------
+
+# API/UI name -> (value column, source column, value when reset). The URL fields are handled by
+# `set_url` (its provenance has a fourth value) and are listed separately.
+RESET_FIELDS = {
+    "description": ("description", "description_source", None),
+    "group": ("group_id", "group_source", None),
+    "icon": ("image_icon", "image_icon_source", None),
+    "sort_priority": ("sort_priority", "sort_priority_source", None),
+    "image_repo_url": ("image_repo_url", "image_repo_url_source", None),
+    "image_update_policy": ("image_update_policy", "image_update_policy_source", "auto"),
+    "image_update_scope": ("image_update_scope", "image_update_scope_source", None),
+    "image_tag_pattern": ("image_tag_pattern", "image_tag_pattern_source", None),
+}
+RESET_URL_FIELDS = ("internalurl", "externalurl")
+RESETTABLE = tuple(RESET_FIELDS) + RESET_URL_FIELDS
+IMAGE_UPDATE_RESET_FIELDS = frozenset({"image_update_policy", "image_update_scope", "image_tag_pattern"})
+
+
+def reset_field(entry, name):
+    """Hand one field back to its label or to auto: the value is cleared (or set to its default)
+    and the source becomes NULL, so the next register refills it from the label or the image.
+    URLs go through `set_url` (the caller then runs the synthesizer). Returns True when the
+    value or the source changed. The caller commits."""
+    if name in RESET_URL_FIELDS:
+        which = name[:-3]
+        changed = set_url(entry, which, None)
+        check = entry.url_check(which)
+        if changed and check is not None:
+            check.last_checked_at = None        # a new target: re-check at the next tick
+        return changed
+    column, source_column, default = RESET_FIELDS[name]
+    changed = (getattr(entry, column) != default) or getattr(entry, source_column) is not None
+    setattr(entry, column, default)
+    setattr(entry, source_column, None)
+    return changed
+
+
+def sources_of(entry):
+    """The provenance map of an entry as the management API reports it: one key per field that
+    carries provenance, `ui_edit` | `explicit_label` | `synthesized` (URLs) | None (auto)."""
+    return {
+        "internalurl": entry.internalurl_source,
+        "externalurl": entry.externalurl_source,
+        "icon": entry.image_icon_source,
+        "group": entry.group_source,
+        "sort_priority": entry.sort_priority_source,
+        "description": entry.description_source,
+        "image_repo_url": entry.image_repo_url_source,
+        "image_update_policy": entry.image_update_policy_source,
+        "image_update_scope": entry.image_update_scope_source,
+        "image_tag_pattern": entry.image_tag_pattern_source,
+    }

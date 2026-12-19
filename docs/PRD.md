@@ -130,6 +130,7 @@
 | 0.120   | 2026-12-13 | API revision 9 (unreleased, GitHub #102): the Container check follows Docker's healthcheck. §13.8 (`docker_health` from the notifier, per-entry `use_docker_health` switch, `unhealthy` fails the check, as-built note), new §5.14 (migration `c8e4a1d7f293`), §18.1 revision 9 row; the 0.14.0 moves/label-settings design moves to revision 10. Register contract: optional `docker_health`, feature `docker_health`; the notifier sends it from 0.8.0. |
 | 0.121   | 2026-12-13 | v0.14.0 released: the Container check follows Docker's healthcheck (§13.8, §5.14, GitHub #102) and API revision 9 (§18.1, feature `docker_health`); dependency bumps (cryptography 51.0.1, httpx 0.29.0, markdown 3.11.4). The notifier sends `docker_health` from 0.8.0. |
 | 0.122   | 2026-12-17 | 0.15.0 phase a1 (`prov-01`; design `docs/design/2026-11-22-moves-and-label-settings.md`), on `dev`, unreleased: per-field provenance. New §5.15 (migration `d2a7f5c9e641`: `<field>_source` columns on `service_entry` and `health_check`, with the backfill), §8.7 generalised from URLs to every provenance field (rules, the `provenance.py` helper, "No group", `register_field_ownership: notifier_wins` deprecated), new §26 (the 0.15.0 section; §26.1 delivered so far). Register fixes: the icon and the URL-check toggles are no longer overwritten, group and sort follow provenance, absent `networks` / `exposed_ports` / `published_ports` no longer clear. No wire-contract change (API revision 10 comes with phase b). |
+| 0.123   | 2026-12-17 | 0.15.0 phase a2 (`prov-02`), on `dev`, unreleased: provenance surfaces. §8.7 gains the badge and Reset behaviour, §14.3 the `sources` field and the `reset` request field (entries and URL checks), §20.2 the export rule (a Docker entry exports only `ui_edit` values; check `enabled_source` / `settings_source`) and that import writes `ui_edit`; new §26.2. No schema change, no wire-contract change on register; the management API additions belong to API revision 10 (bumped in phase b). |
 
 ---
 
@@ -978,6 +979,14 @@ can also write: the icon, group, sort priority, description, image repository li
 image-update settings and the URL checks' toggle and settings (§5.15). One pure helper,
 `provenance.py`, holds the rules; register, the Add and Edit pages, the management API and
 `check_form` all use it.
+
+**Showing and resetting (0.15.0, §26.2).** On a Docker entry's Edit page each provenance field shows a badge
+(`set in UI`, `from label` or `auto`) and, while the UI owns it, a **Reset** button (a `POST` to
+`/edit/<id>/reset/<field>`). Reset is the "clear it" rule: the value is cleared (the image-update policy
+returns to `auto`) and the source becomes NULL, so the next register refills it from the label or the
+image; a URL is cleared and re-synthesized. Resetting a URL check restores its probe settings to the
+defaults and drops ownership of the settings and the on/off switch, but keeps the on/off value, so a
+reset never turns a check off. The management API reports `sources` and takes `reset`.
 
 ### 8.8 Per-interpreter settings
 
@@ -2184,12 +2193,12 @@ All paths are under `/api/v1`. Every list endpoint takes `limit` (default
 | `GET /entries` | read | List, with filters `source`, `status` (`all`/`failing`/`healthy`/`unknown`/`stale`, the same as the UI), `group`, `host`, `q` (substring of name, host, stack, description), `include_deleted`, `deleted_only`. Each item has the entry fields, `health` (state, counts, failures) and `checks` (config plus last result). |
 | `GET /entries/<id>` | read | One entry in full, including `notifier` (read-only observed facts) and `widget` (no secret). |
 | `POST /entries` | write | Create a **manual** entry: name, host, description, group (name; created if missing), URLs, icon, sort priority, lock, and `checks` (a list of service checks plus URL-check settings). It follows the same duplicate rules as Add, so a duplicate is a 409. |
-| `PATCH /entries/<id>` | write | Partial update of operator fields: group, URLs, icon, sort priority, lock, description; also name and host on manual entries only. Notifier-owned fields → 400. |
+| `PATCH /entries/<id>` | write | Partial update of operator fields: group, URLs, icon, sort priority, lock, description; also name and host on manual entries only. Notifier-owned fields → 400. `reset` (a list of field names) hands fields back to their label or to auto (§8.7). Every entry carries `sources` (per field: `ui_edit`, `explicit_label`, `synthesized` for URLs, null for auto). |
 | `DELETE /entries/<id>` | write | Soft delete. `?permanent=true` hard-deletes, but only an already soft-deleted entry; otherwise 409. |
 | `POST /entries/<id>/restore` | write | Restore a soft-deleted entry. |
 | `GET /entries/<id>/checks` | read | The entry's checks. |
 | `POST /entries/<id>/checks` | write | Add a service check (http/tcp/ping/dns). |
-| `PATCH /checks/<id>` | write | Update any check. URL-kind checks: enabled, mode, interval, timeout, verify. Container check: enabled, interval. Service checks: everything. |
+| `PATCH /checks/<id>` | write | Update any check. URL-kind checks: enabled, mode, interval, timeout, verify. Container check: enabled, interval. Service checks: everything. `reset: true` on a URL check restores its probe settings to the defaults and drops label ownership of the settings and the on/off switch (the value is kept); a check's `sources` is `{enabled, settings}` for URL checks, else null. |
 | `DELETE /checks/<id>` | write | Delete a **service** check. URL and container checks can't be deleted (409); disable them instead. |
 | `POST /entries/<id>/checks/run` | write | Check now (uses `jobs.request_run`). Returns `requested_at`. |
 | `GET /entries/<id>/health?range=24h\|7d` | read | The same payload as the UI detail panel. |
@@ -3794,16 +3803,20 @@ YAML opens with a short comment listing what is not included.
 - **Entry ownership (design §5.3).** `kind` is `docker`, `manual` or `stream`;
   identity is `(host, container_name)` for Docker and manual entries and `(stream,
   stream_key)` for stream entries (plus `name_source`, `linked`, `pre_link_host`).
-  Exported: lock, description, group (by name), sort priority, `ha_publish`, widget
-  reference, every check's configuration (`HealthCheck.to_config()`), **a URL only when
-  operator-owned** (source `ui_edit`, or any URL on a manual or stream entry; the source
-  is written so import can restore it), **`image_repo_url`** (the operator's image repo
-  link override, §13.7, every kind), **`image_update_policy`, `image_update_scope` and
-  `image_tag_pattern`** (the image update check settings, §24; Docker entries only, the
-  policy only when not `auto`; import validates them and recomputes the entry's state),
-  and **`image_icon` only for manual, stream and
-  locked Docker entries** (an unlocked Docker entry's icon is rewritten on every
-  register). Not exported: status, container ids, image metadata (including the observed
+  Exported: lock, `ha_publish`, widget reference, every check's configuration
+  (`HealthCheck.to_config()`, plus, for the two URL checks, `enabled_source` and `settings_source`:
+  `ui_edit`, `explicit_label` or `auto`, so a label-owned toggle stays label-owned; a file without
+  them is read as `ui_edit` where the value differs from the default, else auto), and the fields
+  that carry provenance (§5.15, §8.7): description, group (by name), sort priority, `image_icon`,
+  `image_repo_url` (§13.7), `image_update_policy` / `image_update_scope` / `image_tag_pattern` (§24;
+  Docker entries only, the policy only when not `auto`; import validates them and recomputes the
+  entry's state) and the two URLs. **Manual, stream and locked Docker entries export every value they
+  hold (nothing registers a locked entry); an unlocked Docker entry exports a value only when its source
+  is `ui_edit`** (a URL also writes its source).
+  A value from a label or an automatic one is not exported: compose supplies it at the next
+  register, and importing it would turn it into `ui_edit` and freeze it. **Import writes `ui_edit`**
+  for every entry value it sets (the `auto` image-update policy and an emptied value stay auto), so
+  an imported value survives the next register. Not exported: status, container ids, image metadata (including the observed
   running digest and `image_info`, and the computed update state), networks and ports,
   IP, MAC, `attributes`, missing markers, exposure observations, label-owned
   (`explicit_label`) and `synthesized` URLs, health results, link offers, snapshots,
@@ -4460,7 +4473,24 @@ URLs keep `synthesized` between the last two (§8.7).
    logs a deprecation warning at startup; it is removed in a later minor. Deleting a group sets its
    entries' `group_source` back to NULL.
 
-Not in this phase (later phases of the design): the Edit-page badges and Reset, `sources` and
-`reset` in the management API, export and import rules (a2, so an imported value is not yet
-recorded as `ui_edit`); friendly name (a3); the new register fields and null clearing (b);
-duplicate detection and merge (c1, c2).
+Not in this phase (later phases of the design): friendly name (a3); the new register fields and null
+clearing (b); duplicate detection and merge (c1, c2).
+
+### 26.2 Provenance surfaces (phase a2, delivered on `dev`)
+
+1. **Edit page.** Docker entries show a `set in UI` / `from label` / `auto` badge beside the group, sort
+   priority, icon, image repo URL and the three image-update settings, and for each URL check one
+   for the on/off switch and one for the probe settings. **Reset** (§8.7) appears while the UI owns the
+   value. Manual and stream entries have no labels, so they show no badges. The Reset buttons belong to a
+   hidden form at the end of the page, so pressing one does not save the rest of the page.
+2. **Management API.** `EntryOut.sources` maps `internalurl`, `externalurl`, `icon`, `group`,
+   `sort_priority`, `description`, `image_repo_url` and the three `image_update_*` fields to
+   `ui_edit` / `explicit_label` / `synthesized` (URLs) / null. `CheckOut.sources` is `{enabled, settings}` for
+   URL checks and null otherwise. `PATCH /entries/<id>` takes `reset: [field, ...]` (unknown name 400, a name
+   also set in the same request 400); `PATCH /checks/<id>` takes `reset: true` (URL checks only, alone). The
+   audit diff records the source changes (`sources.<field>`). MCP `update_entry` / `update_check` pass `reset`
+   through. The routes are already in `mgmt_openapi.py`; `API_REVISION` stays 9 until phase b bumps it to 10.
+3. **Export and import** follow §20.2: a Docker entry exports only `ui_edit` values, manual and stream entries
+   every value; URL checks export `enabled_source` and `settings_source` (`auto` for NULL); import writes
+   `ui_edit` for every entry value it sets and restores the check sources (an older file: `ui_edit` where the
+   value differs from the default). A locked Docker entry exports every value, as before (register skips it, so nothing would supply them again).

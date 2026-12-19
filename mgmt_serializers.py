@@ -4,6 +4,7 @@ except `entry_detail_out` (exposures, widget)."""
 
 from flask import g, has_request_context
 
+import entry_rules
 import image_update
 import notify
 from extensions import db
@@ -28,6 +29,7 @@ from mgmt_schemas import (
     WidgetOut,
 )
 from models import (
+    URL_CHECK_KINDS,
     ApiKey,
     HealthCheck,
     InventoryBlock,
@@ -75,6 +77,8 @@ def check_out(entry: ServiceEntry, check: HealthCheck) -> CheckOut:
         "dns_expected_answer": check.dns_expected_answer,
         "cert_min_days": check.cert_min_days,
         "cert_expires_at": iso_z(check.last_cert_expires_at),
+        "sources": ({"enabled": check.enabled_source, "settings": check.settings_source}
+                    if check.kind in URL_CHECK_KINDS else None),
         "ha_exclude": bool(check.ha_exclude),
         "use_docker_health": check.use_docker_health is not False,
         "consecutive_failures": check.consecutive_failures or 0,
@@ -160,6 +164,7 @@ def entry_out(entry: ServiceEntry) -> EntryOut:
         "externalurl": entry.externalurl,
         "internalurl_source": entry.internalurl_source,
         "externalurl_source": entry.externalurl_source,
+        "sources": entry_rules.sources_of(entry),
         "icon": entry.image_icon or None,
         "image_repo_url": entry.image_repo_url or None,
         "image_repo_link": entry.image_repo_link,
