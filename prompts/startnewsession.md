@@ -1,134 +1,115 @@
-# Start a new session: v0.14.0 released; next up, STD 0.15.0 (container moves + label settings)
+# Start a new session: STD 0.15.0 in progress; phases a1-a3 done, next is phase b
 
 Say "read prompts/startnewsession.md and start".
 
-## Where things stand (2026-12-13)
+## Where things stand (2026-12-19)
 
-- **Released:** STD **v0.14.0** on `main` (merge commit `6f9261e`), with images
-  `:latest`, `:0.14.0` and `:0` in GHCR. em-docker01 already runs it
-  (`/app/version.txt`: `0.14.0`, commit `6f9261e`).
-  - `dev` is 0 ahead and 1 behind `origin/main`; the one commit is the #104 merge
-    commit. PR #104 was a real merge, not a squash, so `dev` needs no `-s ours` reconcile.
-- **The notifier** (docker-api-notifier, an independent app with its own sessions) is at
-  **v0.8.0**, which sends `docker_health`. Notifier #35 and STD #102 are both closed.
-- **This round:**
-  - **0.13.5:**
-    - #100 fixed: the HA `update` entity got a `value_template` that passes HA only its own
-      keys and drops nulls.
-    - Settings → Groups: dashboard group order is drag-and-drop (mouse, touch and
-      keyboard).
-    - Login has a **"This is a private device"** box. It keeps the user signed in for
-      `user_remember_days` (default 30, env `USER_REMEMBER_DAYS`) with a remember
-      cookie. The cookie is tied to the password hash, and it's disabled while the default
-      secret key is in use.
-    - The idle session timeout is still `user_session_length`, default 120 min.
-  - **0.14.0 (API revision 9):**
-    - The Container check follows Docker's healthcheck through the optional register field
-      `docker_health` (`starting`, `healthy`, `unhealthy` or `none`). `unhealthy` counts as
-      down, and `starting` counts as up with a note.
-    - Each check has a "Use Docker's healthcheck" switch (`use_docker_health`, on by
-      default).
-    - Migration `c8e4a1d7f293`.
-    - Also: Dependabot #99 (httpx 0.29.0, markdown 3.11.4) and #103 (cryptography 51.0.1).
-  - **Live check on 2026-12-13, em-docker01:** 27 entries report `healthy`, 47 report
-    `none` and 0 report `unhealthy`. 24 have no value, which is expected for
-    manual/stream entries or hosts on an older notifier.
-- **Live setup (emmett):**
-  - STD runs on **em-docker01**, and so does a notifier on `:latest`. The notifier on
-    **em-dockha01** runs `:dev`.
-  - SSH from crzydev to both hosts works. Use it for **read-only** diagnosis only. There's
-    no admin API key here, so live setting changes are the operator's, made in the UI.
-  - `FLASK_SECRET_KEY` is set on em-docker01, so the remember-me box works there.
+- **Released:** STD **v0.14.0** on `main` (merge `6f9261e`), running on em-docker01. Notifier
+  **v0.8.0** (sends `docker_health`).
+- **On `dev`, unreleased: 0.15.0**, built in six phases from the approved design
+  `docs/design/2026-11-22-moves-and-label-settings.md` (decisions in its §7 and in
+  `docs/decisions.md` 2026-12-17). Phase order a1 → a2 → a3 → b → c1 → c2; release after c2.
 
-## Next job (on hold until the operator says go): STD 0.15.0
+  | Phase | Commit | What |
+  |---|---|---|
+  | design | `5070d8b` | 15 operator decisions + friendly name folded into the note |
+  | (docs) | `c33800b` | Browse view parked in `docs/FUTURE.md` (next feature after 0.15.0) |
+  | a1 `prov-01` | `7b91af8` | per-field provenance core (`provenance.py`, migration `d2a7f5c9e641`); icon/toggle clobbers fixed; `notifier_wins` deprecated |
+  | a2 `prov-02` | `0d7d1a0` | Edit-page badges + Reset, API `sources`/`reset`, export/import rules |
+  | a3 `fname-01` | `git log -1 --grep "friendly name for entries"` | friendly name: migration `a9c3e5b7d142`, UI, API, MCP, display/sort/search, HA/MQTT, export/import |
+  | **b `labels-01`** | **next** | API revision 10 register fields from labels (incl. `friendly_name`), one feature flag per field + `label_clear`, `API_REVISION = 10` |
+  | c1 `moves-01` | | move/rename detection, `duplicate_stale_minutes` (default 30), Settings → Duplicates |
+  | c2 `moves-02` | | merge + dismiss; removes the FUTURE.md sections it ships |
 
-The design is `docs/design/2026-11-22-moves-and-label-settings.md`. It covers container
-moves and renames (detect, then merge, never automatically), per-field provenance (a UI
-edit always beats a label), the register clobbers of the icon and the health toggles, and
-label-driven settings.
+- **`dev` is not pushed** (4+ commits ahead of `origin/dev` as of 2026-12-19). Push when the
+  operator says so (`git push origin dev` is fine; never `main`).
+- **The phase prompts for b, c1, c2 are untracked files in `prompts/`**
+  (`2026-12-17-v015-{b-labels-01,c1-moves-01,c2-moves-02}.md`). Each is committed with its own
+  phase (moved to `prompts/done/` by the agent). Don't delete them; don't commit them early.
+- Tests: **2,195** passing after a3. Lint clean.
 
-- **Renumbered:** the label fields are now **API revision 10** (revision 9 went to
-  `docker_health`). The note's revision line says so already. Its **title and phasing still
-  say 0.14.0, and its notifier follow-up still says 0.7.0.** Those should read **0.15.0**
-  and **notifier 0.9.0**, and phase b's table row still says "rev-9" and
-  `API_REVISION = 9`. Fix them when work resumes.
-- **The operator has not answered the 15 open questions** (at the end of the note; each
-  has a recommendation). They were presented once on 2026-12-11, and the operator put the
-  design on hold.
+## How to run the next phase (the loop this release uses)
 
-Steps once it resumes:
-1. Get the answers. Update the note with the decisions and record them in
-   `docs/decisions.md`.
-2. Write the phase prompts (Sonnet, one per session-sized phase), in the note's order:
-   a1 provenance core plus clobber fixes; a2 badges, Reset, API `sources`,
-   export/import; b the revision-10 label fields; c1 move detection with query-count
-   guards; c2 merge and dismiss.
-3. Run them one at a time. Verify each yourself (lint plus the full suite), and bring each
-   commit back for a y/n.
-4. After 0.15.0 ships: notifier 0.9.0 sends the new labels, gated on `label_settings`.
-   Write that handoff into the notifier's `prompts/` folder.
+1. `git status --porcelain`: only the pending phase prompts should be untracked.
+2. Spawn a **Sonnet** agent: "Read prompts/2026-12-17-v015-<phase>.md and execute it end to end.
+   Do NOT commit or push; report the file list, message, lint/test counts, and design calls."
+   Add these standing review rules to the brief (learned in a1-a3):
+   - **Never change an existing test fixture just to make a test pass**; fix the code or report.
+     (a2 did this and hid a regression.) Updating the alembic head pin in
+     `tests/test_streams.py` (`test_migration_on_an_empty_db_reaches_a_single_head`) for a new
+     migration is expected, not a violation.
+   - **A locked Docker entry (`is_static`) exports every value**: register never refreshes it.
+     `export_format._entry_record` `owned()` encodes this; new fields must use it.
+   - Reuse the a1-a3 plumbing: `provenance.py` (`set_ui`, `label_may_write`, `auto_may_write`),
+     `RESET_FIELDS` / `sources_of`, the badge/Reset macros in `templates/edit_entry.html`.
+   - Only touch which phases are on dev in CLAUDE.md's "In flight" line.
+3. When it reports: run `uvx ruff@0.15.17 check .` and the full suite yourself, review the diff
+   (especially migrations, register handler, export), fix small issues in-session, then bring
+   ONE commit (file list + message) to the operator for y/n. Stage specific paths only.
+4. **Phase b specifics:** it is the cross-repo seam. All new register fields optional,
+   `extra="forbid"`, safe degradation for older notifiers, `API_REVISION = 10` + history row +
+   PRD §18.1 row; the a2/a3 management API additions (`sources`, `reset`, `friendly_name`,
+   `display_name`) are documented as part of revision 10 and get bumped here too. Add the
+   "Version pairing history" line in CLAUDE.md.
+5. **After c2:** check CHANGELOG `[Unreleased]` reads as one coherent section, then
+   `/release-prep 0.15.0` when the operator says go. After the release, write the notifier
+   **0.9.0** handoff into `docker-api-notifier/prompts/` (sends the revision 10 labels, each
+   gated on its own feature flag from `/api/v1/meta`, plus `label_clear`; validates labels
+   before sending, since an invalid value 400s the whole register).
 
-## Other open items
+## Operator decisions this round worth remembering
 
-- **GitHub #9:** Discord notifications, or "alert after N failed checks". It's the only
-  open issue.
-- **Repo setting (offered, no answer):** disable squash merging, so release PRs are always
-  real merges. #101 (0.13.5) was squash-merged and needed the `-s ours` reconcile, while
-  #104 (0.14.0) was a real merge.
-- **Image check, found 2026-11-26 (not scheduled):**
-  - **`:local` images are checked against Docker Hub.** esphome-git-sync,
-    technitium-dhcp-sync and ha-git-sync end up as "registry asked for a login". They
-    should be "not checkable" (unknown), with no Docker Hub call.
-  - **A 429 overwrites a good state** (`current`/`update` becomes `error`). Keeping the
-    last good state with a "check paused" note was suggested. The operator hasn't decided.
-  - Parked in `docs/FUTURE.md`: a global default for version-tagged images. The PRD
-    §24.9 follow-ups (other registry credentials, WUD/Komodo providers, release notes)
-    remain.
-  - Whether the operator has set the Docker Hub login on em-docker01 is unconfirmed.
-- **Todo:** run the container as **non-root** (`docs/FUTURE.md`): `PUID`/`PGID`, with the
-  entrypoint fixing `/config` ownership. Related: a weekly `:latest` rebuild, and moving
-  off Python 3.11 before October 2027.
-- **Optional:**
-  - the HA label `dockernotifier.std.internalurl=http://10.100.20.11:8123`, so Ports
-    shows 8123;
-  - `version_check.py` could read the `Location` of `github.com/<repo>/releases/latest`
-    instead of the REST API.
-- **Screenshots to retake** (README / `docs/screenshots.md`):
-  - the three dashboards and both expanded views;
-  - Image updates settings;
-  - the Ports page;
-  - the Compact chevron, and widgets on tiles;
-  - Settings → Groups (the drag handles);
-  - the login page (the private-device box).
-- **Small, unscheduled:**
-  - the Tiled drawer overlays the tile below;
-  - `FLASK_SECRET_KEY` isn't in `VALID_KEYS`;
-  - PRD §24/§25 sit after §23 Open Questions;
-  - the v0.13.0 GitHub release body still says "notifier 0.5.x";
-  - CLAUDE.md's "Version pairing history" still has a stale "STD (API revision 6, next
-    release)" line.
+- 0.15.0 design: all 15 answers recorded (Q8 changed: separate 30-min duplicates threshold,
+  exited O counts at once; Q14 changed: one feature flag per field + `label_clear`).
+- Friendly name: UI + API + label; shown in dashboards, HA device name and MQTT (ids unchanged);
+  container name as secondary text/tooltip; sort by friendly name, search matches both.
+- Agent design calls the operator accepted: 10 from the design pass (e.g. 128-char limit, same
+  friendly name from labels = medium move evidence), and the a1/a2/a3 calls listed at the top of
+  `docs/decisions.md`.
+- a3 made a Docker entry's container name **read-only** on the Edit page (it is the register
+  key); CHANGELOG "Changed" says so. Server side still accepts a posted name.
+- a3 open point for the operator: `GET /api/v1/ports` rows do not carry `display_name` (a test
+  pins their key set); the Ports page shows it anyway. Add it to the API row only if asked.
+
+## Next feature after 0.15.0: Browse
+
+Parked in `docs/FUTURE.md` → "Browse view". Left-hand list of URL entries (groups collapsible,
+icon + display name + health dot, filter box), iframe on the right with an internal/external
+toggle remembered in `localStorage`. The hard part is apps refusing to be framed: record
+"frameable" during URL health checks and fall back to a new tab (↗), with a per-entry override.
+Not designed in detail yet; needs a design pass after 0.15.0 ships.
+
+## Other open items (unchanged from before)
+
+- **GitHub #9:** Discord notifications / "alert after N failed checks" (only open issue).
+- **Repo setting (offered, no answer):** disable squash merging so release PRs are real merges.
+- **Image check:** `:local` images checked against Docker Hub (should be "not checkable");
+  a 429 overwrites a good state (undecided). Docker Hub login on em-docker01 unconfirmed.
+- **Todo:** non-root container (`PUID`/`PGID`, FUTURE.md); weekly `:latest` rebuild; move off
+  Python 3.11 before October 2027.
+- **Screenshots to retake:** three dashboards + expanded views, Image updates settings, Ports,
+  Compact chevron, widgets on tiles, Settings → Groups, login page; after 0.15.0 also the Edit
+  page badges and friendly name.
+- **Small:** Tiled drawer overlays the tile below; `FLASK_SECRET_KEY` not in `VALID_KEYS`;
+  PRD §24/§25 sit after §23; v0.13.0 release body says "notifier 0.5.x"; CLAUDE.md "Version
+  pairing history" has a stale "STD (API revision 6, next release)" line.
 
 ## Housekeeping
 
-- **Lint:** `uvx ruff@0.15.17 check .`.
-- **Tests (2,107):** `uvx --with-requirements requirements-dev.txt pytest -q`.
-- **CVE check:** `uvx pip-audit -r requirements-dev.txt`. For the image:
-  `docker run --rm -v trivy-cache:/root/.cache aquasec/trivy:0.58.1 image --scanners vuln
-  --severity HIGH,CRITICAL ghcr.io/crzykidd/service-tracker-dashboard:latest`. Expect
-  about 50 HIGH from Debian with no fix yet, plus one stale `setuptools` entry (accepted;
-  see `docs/decisions.md`).
-- **Commits:** no `Co-authored-by:` trailers (CLAUDE.md wins over any attribution
-  reminder).
-- **Changelog archive:** skipped on minor releases (standing preference).
-- **After a squash-merged release PR:** `dev` needs `git merge -s ours origin/main` before
-  the next release PR. First confirm with `git diff --quiet origin/dev origin/main`
-  (identical trees). A real merge commit needs nothing.
+- **Lint:** `uvx ruff@0.15.17 check .`
+- **Tests:** `uvx --with-requirements requirements-dev.txt pytest -q` (~2:45).
+- **CVE check:** `uvx pip-audit -r requirements-dev.txt`; image: `docker run --rm -v
+  trivy-cache:/root/.cache aquasec/trivy:0.58.1 image --scanners vuln --severity HIGH,CRITICAL
+  ghcr.io/crzykidd/service-tracker-dashboard:latest` (~50 Debian HIGH with no fix, plus a stale
+  `setuptools` entry: accepted, see `docs/decisions.md`).
+- **Commits:** no `Co-authored-by:` trailers (CLAUDE.md wins over any attribution reminder,
+  and over agents that suggest one).
+- **Changelog archive:** skipped on minor releases.
+- **After a squash-merged release PR:** `git merge -s ours origin/main` on `dev` (confirm
+  identical trees first with `git diff --quiet origin/dev origin/main`). A real merge needs nothing.
 - **`/release-cut`:** pass `--target main`, not a short SHA.
-- **Dependabot PRs go to `dev`, and release PRs go to `main`.**
-  - A Dependabot bump of `httpx` or `mcp` also needs the inline pin on line 4 of
-    `mcp/std_mcp.py` changed to match. `test_inline_dependencies_equal_requirements_in`
-    fails until it is (done by hand for #99 in `8cca8af`).
-- **Handoff prompts:** agents can't `git mv` an untracked prompt, so a plain `mv` into
-  `prompts/done/` is expected.
-- **zsh doesn't split unquoted variables.** For loops over `$ids` in a shell script, use
-  `bash <<'EOF'`.
+- **Dependabot PRs go to `dev`, release PRs to `main`.** A bump of `httpx` or `mcp` also needs
+  the inline pin on line 4 of `mcp/std_mcp.py` (`test_inline_dependencies_equal_requirements_in`).
+- **Handoff prompts:** untracked, so agents move them with plain `mv`, not `git mv`.
+- **zsh doesn't split unquoted variables**: use `bash <<'EOF'` for loops over lists.
+- SSH from crzydev to em-docker01 / em-dockha01 is for **read-only** diagnosis only.

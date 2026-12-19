@@ -21,6 +21,7 @@ from models import Group, ServiceEntry
 logger = logging.getLogger(__name__)
 
 NAME_MAX = 128   # = service_entry.container_name and the stream item name max
+FRIENDLY_NAME_MAX = NAME_MAX
 HOST_MAX = 100
 DESCRIPTION_MAX = 255
 URL_MAX = 255
@@ -45,6 +46,26 @@ def validate_basic(name, host, description):
         errors.append({"field": "description",
                        "message": f"description is limited to {DESCRIPTION_MAX} characters"})
     return errors
+
+
+def validate_friendly_name(raw):
+    """`(value, errors)` for a friendly name (PRD 5.16): trimmed, blank = None, at most `NAME_MAX`
+    characters, no control characters (it is one line in tiles, HA device names and MQTT payloads).
+    The one function the Add/Edit forms, the management API and the importer all use."""
+    if raw is None:
+        return None, []
+    if not isinstance(raw, str):
+        return None, [{"field": "friendly_name", "message": "friendly_name must be text"}]
+    value = raw.strip()
+    if not value:
+        return None, []
+    if any(ord(c) < 32 or ord(c) == 127 for c in value):
+        return None, [{"field": "friendly_name",
+                       "message": "friendly_name cannot contain control characters (newline, tab)"}]
+    if len(value) > FRIENDLY_NAME_MAX:
+        return None, [{"field": "friendly_name",
+                       "message": f"friendly_name is limited to {FRIENDLY_NAME_MAX} characters"}]
+    return value, []
 
 
 def validate_group(name, icon, name_sent=True, icon_sent=True):
@@ -171,6 +192,7 @@ def set_url(entry, which, new):
 # API/UI name -> (value column, source column, value when reset). The URL fields are handled by
 # `set_url` (its provenance has a fourth value) and are listed separately.
 RESET_FIELDS = {
+    "friendly_name": ("friendly_name", "friendly_name_source", None),
     "description": ("description", "description_source", None),
     "group": ("group_id", "group_source", None),
     "icon": ("image_icon", "image_icon_source", None),
@@ -214,6 +236,7 @@ def sources_of(entry):
         "group": entry.group_source,
         "sort_priority": entry.sort_priority_source,
         "description": entry.description_source,
+        "friendly_name": entry.friendly_name_source,
         "image_repo_url": entry.image_repo_url_source,
         "image_update_policy": entry.image_update_policy_source,
         "image_update_scope": entry.image_update_scope_source,

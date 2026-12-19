@@ -54,6 +54,7 @@
                 data-group-id="{{ group_index }}"
                 data-entry data-group="{{ entry.group.group_name if entry.group else 'Ungrouped' }}"
                 data-container="{{ entry.container_name }}"
+                data-names="{{ ([entry.display_name, entry.container_name]|unique|join(" "))|lower }}"
                 data-stack="{{ entry.stack_name }}">
 
             <td class="px-1 py-2 align-middle">
@@ -92,11 +93,11 @@
               {% set target_url = entry.internalurl or entry.externalurl %}
               {% if target_url %}
                 <div>
-                  <a href="{{ target_url }}" target="_blank" class="text-blue-400 hover:underline">{{ entry.container_name }}</a>
+                  <a href="{{ target_url }}" target="_blank" class="text-blue-400 hover:underline"{% if entry.friendly_name %} title="{{ entry.container_name }}"{% endif %}>{{ entry.display_name }}</a>
                   {% with variant='pill' %}{% include "partials/image_update_badge.html" %}{% endwith %}
                 </div>
               {% else %}
-                <div>{{ entry.container_name }}{% with variant='pill' %}{% include "partials/image_update_badge.html" %}{% endwith %}</div>
+                <div{% if entry.friendly_name %} title="{{ entry.container_name }}"{% endif %}>{{ entry.display_name }}{% with variant='pill' %}{% include "partials/image_update_badge.html" %}{% endwith %}</div>
               {% endif %}
 
               {% if entry.container_id %}
@@ -240,9 +241,9 @@
                 {% else %}
                   <button class="row-trash-btn inline-flex items-center justify-center text-gray-500 hover:text-red-500 p-1 transition"
                           data-entry-id="{{ entry.id }}"
-                          data-container-name="{{ entry.container_name }}"
+                          data-container-name="{{ entry.display_name }}"
 data-stream="{{ 1 if entry.is_stream else 0 }}"
-                          title="Delete {{ entry.container_name }}"
+                          title="Delete {{ entry.display_name }}"
                           style="background: none; border: none; cursor: pointer; font-size: 16px;">
                     <i class="ti ti-trash" aria-hidden="true"></i>
                   </button>

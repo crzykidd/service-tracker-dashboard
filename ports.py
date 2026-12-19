@@ -293,7 +293,7 @@ def filter_rows(rows, kind="all", host=None, q=None, conflicts_only=False):
         if conflicts_only and not r["conflict"]:
             continue
         if needle:
-            hay = [r["name"], r["container_name"], r["stack_name"]]
+            hay = [r["name"], r.get("display_name"), r["container_name"], r["stack_name"]]
             if r["ports_unknown"]:
                 hay += [r["network"], *r["host_ips"]]
             else:

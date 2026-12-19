@@ -416,7 +416,12 @@ def ports_page():
     q = (args.get('q') or '').strip()
     conflicts_only = (args.get('conflicts') or '').strip().lower() in ('1', 'true', 'yes', 'on')
 
-    all_rows = ports.build_rows(ServiceEntry.active().all())
+    entries = ServiceEntry.active().all()
+    all_rows = ports.build_rows(entries)
+    # The page shows the friendly name (the API rows keep their exact shape: `name` is the container).
+    shown = {e.id: e.display_name for e in entries}
+    for r in all_rows:
+        r['display_name'] = shown.get(r['entry_id'], r['name'])
     summary = ports.summarize(all_rows)
     hosts = sorted({r['host'] for r in all_rows if r['host']}, key=str.lower)
     if host not in hosts:
@@ -507,7 +512,7 @@ def _ha_context(channels):
     counts enabled ones only."""
     entries = ServiceEntry.active().options(
         joinedload(ServiceEntry.stream), joinedload(ServiceEntry.group)).all()
-    entries.sort(key=lambda e: ((e.container_name or '').lower(), (e.host or '').lower()))
+    entries.sort(key=lambda e: ((e.display_name or '').lower(), (e.host or '').lower()))
     docker, manual, streams = [], [], {}
     for e in entries:
         if e.is_stream:
@@ -652,7 +657,8 @@ def _render_settings(*, section=None, open_modal=None, forms=None, status=200, *
          deleted_rows=_deleted_entry_rows(),
          detached_widgets=_detached_widget_rows(),
          attachable_entries=ServiceEntry.active().filter(ServiceEntry.widget_id.is_(None))
-             .order_by(ServiceEntry.container_name.asc(), ServiceEntry.host.asc()).all(),
+             .order_by(func.lower(func.coalesce(ServiceEntry.friendly_name, ServiceEntry.container_name)).asc(),
+                       ServiceEntry.host.asc()).all(),
          deleted_retention_days=_retention_days(),
          api_token_missing=not current_app.config.get('api_token'),
          default_secret_key=current_app.config.get('DEFAULT_SECRET_KEY_IN_USE', False),
@@ -1268,6 +1274,7 @@ def add_entry():
         host = (request.form.get('host') or '').strip() or None
         container_name = (request.form.get('container_name') or '').strip()
         description = (request.form.get('description') or '').strip() or None
+        friendly_name, friendly_errors = entry_rules.validate_friendly_name(request.form.get('friendly_name'))
         image_repo_url = (request.form.get('image_repo_url') or '').strip() or None
         internalurl = request.form.get('internal_url')
         externalurl = request.form.get('external_url')
@@ -1296,6 +1303,10 @@ def add_entry():
             return render_error()
         if basic_errors:
             flash('Name and Host are limited to 100 characters, Description to 255.', 'danger')
+            return render_error()
+
+        if friendly_errors:
+            flash(f"Friendly name: {friendly_errors[0]['message'].split(' ', 1)[1]}.", 'danger')
             return render_error()
 
         repo_errors = entry_rules.validate_image_repo_url('image_repo_url', image_repo_url)
@@ -1345,6 +1356,8 @@ def add_entry():
         entry = ServiceEntry(
             host=host,
             container_name=container_name,
+            friendly_name=friendly_name,
+            friendly_name_source=provenance.UI_EDIT if friendly_name else None,
             description=description,
             source=SOURCE_MANUAL,
             internalurl=internalurl or None,
@@ -1372,7 +1385,7 @@ def add_entry():
         db.session.add(entry)
         db.session.commit()
 
-        flash(f"✅ Service entry '{container_name}' added successfully!", 'success')
+        flash(f"✅ Service entry '{friendly_name or container_name}' added successfully!", 'success')
         return redirect(url_for('dashboard.tiled_dashboard'))
 
     groups = Group.query.order_by(Group.group_sort_priority.asc().nulls_last(), Group.group_name.asc()).all()
@@ -1491,7 +1504,7 @@ def edit_entry(id):
                     actor=current_user.username)
                 db.session.commit()
                 flash(
-                    f"Deleted entry: {entry.container_name}. "
+                    f"Deleted entry: {entry.display_name}. "
                     f"{_restore_hint()}",
                     'success',
                 )
@@ -1522,6 +1535,15 @@ def edit_entry(id):
             flash(f"Image repo URL: {repo_errors[0]['message'].split(' ', 1)[1]}.", 'danger')
             return render_edit(form=request.form)
 
+        # === FRIENDLY NAME: validate first, change nothing on error ===
+        new_friendly_name = None
+        if 'friendly_name' in request.form:
+            new_friendly_name, friendly_errors = entry_rules.validate_friendly_name(
+                request.form.get('friendly_name'))
+            if friendly_errors:
+                flash(f"Friendly name: {friendly_errors[0]['message'].split(' ', 1)[1]}.", 'danger')
+                return render_edit(form=request.form)
+
         # === IMAGE UPDATES: validate first, change nothing on error ===
         image_update_values = None
         if entry.is_docker and 'image_update_form' in request.form:
@@ -1544,6 +1566,8 @@ def edit_entry(id):
         if entry.is_stream and new_name and new_name != entry.container_name:
             entry.name_source = NAME_SOURCE_UI_EDIT     # snapshots no longer write the name
         entry.container_name = new_name
+        if 'friendly_name' in request.form:
+            provenance.set_ui(entry, 'friendly_name', new_friendly_name)
         if 'image_repo_url' in request.form:
             provenance.set_ui(entry, 'image_repo_url', new_repo_url)
 
@@ -1689,7 +1713,7 @@ def edit_entry(id):
 
         try:
             db.session.commit()
-            flash(f"✅ Entry '{entry.container_name}' updated!", "success")
+            flash(f"✅ Entry '{entry.display_name}' updated!", "success")
         except Exception as e:
             db.session.rollback()
             logger.error(f"Update error: {e}")
@@ -2119,7 +2143,7 @@ def restore_deleted_entry(id):
         entry.deleted_at = None
         db.session.commit()
         logger.info(f"Restored soft-deleted entry '{entry.container_name}' on '{entry.host or 'no host'}'.")
-        flash(f"✅ Restored '{entry.container_name}'.", "success")
+        flash(f"✅ Restored '{entry.display_name}'.", "success")
     return _settings_redirect('deleted')
 
 
@@ -2409,8 +2433,8 @@ def stream_answer_offer(slug, offer_id, answer):
         flash(exc.message, "danger")
         return redirect(target)
     logger.info(f"Stream '{slug}' link offer {offer_id} {answer}ed by {current_user.username}.")
-    flash(f"Converted '{entry.container_name}' to a stream entry." if answer == 'accept'
-          else f"Kept '{entry.container_name}' separate from the manual entry.", "success")
+    flash(f"Converted '{entry.display_name}' to a stream entry." if answer == 'accept'
+          else f"Kept '{entry.display_name}' separate from the manual entry.", "success")
     return redirect(target)
 
 
@@ -2433,7 +2457,7 @@ def link_entry_to_stream(id):
         flash(exc.message, "danger")
         return redirect(back)
     logger.info(f"Entry {id} linked to stream '{slug}' by {current_user.username}.")
-    flash(f"Linked '{entry.container_name}' to stream '{stream.display_name}'.", "success")
+    flash(f"Linked '{entry.display_name}' to stream '{stream.display_name}'.", "success")
     return redirect(back)
 
 
@@ -2454,7 +2478,7 @@ def unlink_entry_from_stream(id):
         flash(exc.message, "danger")
         return redirect(back)
     logger.info(f"Entry {id} unlinked from its stream by {current_user.username}.")
-    msg = f"Unlinked '{entry.container_name}': it is a manual entry again."
+    msg = f"Unlinked '{entry.display_name}': it is a manual entry again."
     if result['host_restored']:
         msg += f" Its host '{result['host']}' is back."
     elif result['host_clash']:
@@ -2535,7 +2559,7 @@ def attach_detached_widget(id):
         entry.widget_id = widget.id
         db.session.commit()
         logger.info(f"Attached widget {widget.id} ('{widget.widget_name}') to '{entry.container_name}'.")
-        flash(f"✅ Attached widget '{widget.widget_name}' to '{entry.container_name}'.", "success")
+        flash(f"✅ Attached widget '{widget.widget_name}' to '{entry.display_name}'.", "success")
     return _settings_redirect('deleted')
 
 

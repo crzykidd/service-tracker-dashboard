@@ -180,6 +180,12 @@ class ServiceEntry(db.Model):
     image_update_scope_source = db.Column(db.String(16), nullable=True)
     image_tag_pattern_source = db.Column(db.String(16), nullable=True)
 
+    # Friendly name (v0.15.0, PRD 5.16): the optional name STD displays instead of
+    # `container_name`. Display only; never identity (`(host, container_name)` stays the key).
+    # Same provenance values as above; no 'auto' value (unset = show container_name).
+    friendly_name = db.Column(db.String(128), nullable=True)
+    friendly_name_source = db.Column(db.String(16), nullable=True)
+
     # Soft delete (v0.6.9). NULL = active; a timestamp = deleted at that
     # moment and recoverable from Settings -> Deleted until the purge job
     # (deleted_retention_days) hard-deletes it. Naive local time, like
@@ -315,6 +321,12 @@ class ServiceEntry(db.Model):
             if check.kind == kind:
                 return check
         return None
+
+    @property
+    def display_name(self):
+        """The name to show: the friendly name when set, else `container_name`. The only way
+        templates, serializers and the HA/MQTT builders get the shown name."""
+        return self.friendly_name or self.container_name
 
     @property
     def container_check(self):

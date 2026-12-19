@@ -96,7 +96,7 @@ OPERATIONS: tuple = (
               "Where the entry came from."),
         Param("host", {"type": "string"}, "Exact host name."),
         Param("group", {"type": "string"}, "Exact group name."),
-        Param("q", {"type": "string"}, "Case-insensitive search of name, host, stack and description."),
+        Param("q", {"type": "string"}, "Case-insensitive search of name, friendly name, host, stack and description."),
         Param("include_deleted", _BOOL, "Also return soft-deleted entries."),
         Param("deleted_only", _BOOL, "Return only soft-deleted entries."),
     ), errors=(), description="Ordered by id. Entries carry their health summary and checks."),
@@ -113,7 +113,7 @@ OPERATIONS: tuple = (
        "entry's device to Home Assistant discovery (default false). Docker entries also take "
        "`image_update_policy` (`auto`, `tags`, `digest`, `off`), `image_update_scope` (`any`, `minor`, "
        "`patch`; null = the global default) and `image_tag_pattern` (a full-match regex for the tag "
-       "model; null clears it). `reset` is a list of field names (`description`, `group`, `icon`, `sort_priority`, "
+       "model; null clears it). `friendly_name` is the name STD displays (null or empty clears it; any entry; `display_name` in the response is the friendly name, else `name`, which stays the container name). `reset` is a list of field names (`description`, `friendly_name`, `group`, `icon`, `sort_priority`, "
        "`image_repo_url`, `internalurl`, `externalurl`, `image_update_policy`, `image_update_scope`, "
        "`image_tag_pattern`) handed back to their label or to auto: the value is cleared and its `sources` entry "
        "becomes null, so the next register refills it from the label or the image. A name cannot also be set "

@@ -55,8 +55,14 @@
         {% endif %}
 
         <div>
+          <label for="friendly_name" class="block text-sm font-medium text-dashboard-secondary mb-1">Friendly name {{ prov_badge(entry.friendly_name_source, "friendly_name", "the friendly name") }}</label>
+          <input type="text" name="friendly_name" id="friendly_name" maxlength="128" class="form-input" placeholder="{{ entry.container_name }}" value="{{ fv('friendly_name', entry.friendly_name or '') }}">
+          <p class="edit-helper">The name the dashboards show. Leave blank to show {% if entry.is_docker %}the container name{% else %}the name below{% endif %}. It is never the entry's identity.</p>
+        </div>
+
+        <div>
           <label for="application" class="block text-sm font-medium text-dashboard-secondary mb-1">{% if not entry.is_docker %}Name{% else %}Application (Container Name){% endif %}</label>
-          <input type="text" name="container_name" id="application" class="form-input" value="{{ fv('container_name', entry.container_name) }}">
+          <input type="text" name="container_name" id="application" class="form-input" value="{{ fv('container_name', entry.container_name) }}"{% if entry.is_docker %} readonly aria-readonly="true"{% endif %}>
           {% if entry.is_stream %}<p class="edit-helper">{% if entry.name_source == 'ui_edit' %}You renamed this entry, so snapshots no longer change its name.{% else %}Renaming this entry stops snapshots from changing its name.{% endif %}</p>{% endif %}
         </div>
 
@@ -239,7 +245,7 @@
         <button type="button" id="edit-delete-btn"
                 class="edit-delete-btn ml-auto"
                 data-entry-id="{{ entry.id }}"
-                data-container-name="{{ entry.container_name }}"
+                data-container-name="{{ entry.display_name }}"
 data-stream="{{ 1 if entry.is_stream else 0 }}"
                 data-redirect="{{ ref }}">
           <i class="ti ti-trash" aria-hidden="true"></i> Delete

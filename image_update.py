@@ -918,7 +918,8 @@ def reference_report(state=None):
             "next_check_at": _iso(row.next_check_at) if row else None,
             "tags_total": candidates.get("tags_total"),
             "entries": [{
-                "id": e.id, "name": e.container_name, "host": e.host, "state": states[e.id],
+                "id": e.id, "name": e.container_name, "display_name": e.display_name, "host": e.host,
+                "state": states[e.id],
                 "latest": e.image_update_latest, "kind": e.image_update_kind,
                 "since": _iso(e.image_update_since), "policy": e.image_update_policy or "auto",
             } for e in members],

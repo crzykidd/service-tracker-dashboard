@@ -155,8 +155,14 @@ def entry_has_url(entry):
     return bool((entry.internalurl or "").strip()) or bool((entry.externalurl or "").strip())
 
 
+def _shown_name(entry):
+    """The displayed name (friendly name, else container name); plain stand-ins without a
+    `display_name` fall back to `container_name`."""
+    return getattr(entry, "display_name", None) or entry.container_name or ""
+
+
 def _within_bucket_sort_key(entry, sort_in_group):
-    name = (entry.container_name or "").lower()
+    name = _shown_name(entry).lower()
     if sort_in_group == "alphabetical":
         return (0, name)
     priority = entry.sort_priority if entry.sort_priority is not None else 9999
@@ -286,7 +292,7 @@ def duplicate_name_ids(entries):
         host = (e.host or "").strip()
         if getattr(e, "deleted_at", None) is not None or not host:
             continue
-        name = (e.container_name or "").strip().lower()
+        name = _shown_name(e).strip().lower()
         hosts_by_name[name].add(host)
         keyed.append((e.id, name))
     return {i for i, name in keyed if len(hosts_by_name[name]) > 1}

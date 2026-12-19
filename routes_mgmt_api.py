@@ -488,6 +488,7 @@ def _diff(before, after):
 def _entry_snapshot(entry):
     return {
         "name": entry.container_name,
+        "friendly_name": entry.friendly_name,
         "host": entry.host,
         "description": entry.description,
         "group": entry.group.group_name if entry.group else None,
@@ -577,6 +578,7 @@ def list_entries():
         like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         query = query.filter(db.or_(
             ServiceEntry.container_name.ilike(like, escape="\\"),
+            ServiceEntry.friendly_name.ilike(like, escape="\\"),
             ServiceEntry.host.ilike(like, escape="\\"),
             ServiceEntry.stack_name.ilike(like, escape="\\"),
             ServiceEntry.description.ilike(like, escape="\\"),
@@ -612,6 +614,8 @@ def create_entry():
     group_name = (data.group or "").strip() or None
 
     errors = entry_rules.validate_basic(name, host, description)
+    friendly_name, friendly_errors = entry_rules.validate_friendly_name(data.friendly_name)
+    errors += friendly_errors
     errors += entry_rules.validate_url("internalurl", internalurl)
     errors += entry_rules.validate_url("externalurl", externalurl)
     icon, icon_error = entry_rules.resolve_icon(data.icon)
@@ -661,6 +665,8 @@ def create_entry():
         group = entry_rules.get_or_create_group(group_name) if group_name else None
         entry = ServiceEntry(
             host=host, container_name=name, description=description, source=SOURCE_MANUAL,
+            friendly_name=friendly_name,
+            friendly_name_source=provenance.UI_EDIT if friendly_name else None,
             internalurl=internalurl, externalurl=externalurl,
             internalurl_source=synthesizer.SOURCE_UI_EDIT if internalurl else None,
             externalurl_source=synthesizer.SOURCE_UI_EDIT if externalurl else None,
@@ -726,6 +732,10 @@ def patch_entry(id):
     new_host = ((data.host or "").strip() or None) if "host" in sent else entry.host
     new_description = ((data.description or "").strip() or None) if "description" in sent else entry.description
     errors += entry_rules.validate_basic(new_name, new_host, new_description)
+    new_friendly_name = None
+    if "friendly_name" in sent:
+        new_friendly_name, friendly_errors = entry_rules.validate_friendly_name(data.friendly_name)
+        errors += friendly_errors
     new_urls = {}
     for which in ("internal", "external"):
         if f"{which}url" in sent:
@@ -800,6 +810,8 @@ def patch_entry(id):
             entry.host = new_host
         if "description" in sent:
             provenance.set_ui(entry, "description", new_description)
+        if "friendly_name" in sent:
+            provenance.set_ui(entry, "friendly_name", new_friendly_name)
         if "group" in sent:
             group = entry_rules.get_or_create_group(group_name) if group_name else None
             # "No group" is an operator choice too (kept ungrouped, `ui_edit`).
@@ -1121,7 +1133,7 @@ def health_summary():
             {"check": c.name or c.kind, "kind": c.kind, "message": c.last_message, "since": _failing_since(c)}
             for c in e.checks if check_counts(e, c) and c.last_ok is False
         ]
-        failing.append({"id": e.id, "name": e.container_name, "host": e.host, "state": entry_health(e).state,
+        failing.append({"id": e.id, "name": e.container_name, "display_name": e.display_name, "host": e.host, "state": entry_health(e).state,
                         "failures": failures})
     stream_rows, stale_rows = _summary_streams(entries)
     counts["streams_stale"] = len(stale_rows)

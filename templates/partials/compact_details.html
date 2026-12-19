@@ -9,7 +9,8 @@
     {% else %}
       <span class="text-xl" aria-hidden="true">📦</span>
     {% endif %}
-    <h3 id="compact-details-title" title="{{ entry.container_name }}">{{ entry.container_name }}</h3>
+    <h3 id="compact-details-title" title="{{ entry.container_name }}">{{ entry.display_name }}</h3>
+    {% if entry.friendly_name %}<span class="compact-details-subtitle text-xs text-gray-400" title="Container name">{{ entry.container_name }}</span>{% endif %}
     {% with variant='pill' %}{% include "partials/health_badge.html" %}{% endwith %}
     {% with variant='pill' %}{% include "partials/image_update_badge.html" %}{% endwith %}
     {% include "partials/source_icon.html" %}
@@ -36,7 +37,7 @@
   <button type="button" class="drawer-btn drawer-btn-delete" data-compact-delete
           data-delete-url="{{ url_for('dashboard.delete_entry_json', id=entry.id) }}"
           data-entry-id="{{ entry.id }}"
-          data-container-name="{{ entry.container_name }}"
+          data-container-name="{{ entry.display_name }}"
           data-stream="{{ 1 if entry.is_stream else 0 }}">
     <i class="ti ti-trash" aria-hidden="true"></i> Delete
   </button>

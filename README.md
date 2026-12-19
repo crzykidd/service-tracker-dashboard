@@ -387,6 +387,11 @@ labels:
   label or to the automatic value. The management API reports the same as `sources` and takes
   `reset`. Exports and imports keep your values only: a value that came from a label is not exported
   (compose supplies it again), and what an import sets counts as set in the UI.
+- **Friendly name.** Any entry can have a friendly name (Add and Edit pages, `friendly_name` in the
+  management API and MCP): the dashboards, lists, search and sorting show it instead of the container name,
+  which stays the entry's identity (register, ids, Home Assistant and MQTT identifiers, the audit log).
+  Home Assistant device names and the MQTT `name` follow it; MQTT payloads also carry `container_name`.
+  Leave it blank to show the container name. Search finds an entry by either name.
 - **Lock (ignore notifier updates)** on an entry's Edit page stops register from
   touching it.
 - A container that stops reporting for `stale_after_minutes` is flagged **stale**, and

@@ -16,7 +16,7 @@
   {% endif %}
   <td class="px-3 py-2 text-xs font-mono">{% if r.host_ips %}{{ r.host_ips | map('default', 'any', true) | join(', ') }}{% else %}<span class="text-gray-500">not bound</span>{% endif %}</td>
   <td class="px-3 py-2">
-    <a href="/edit/{{ r.entry_id }}" class="text-blue-400 hover:underline">{{ r.name }}</a>
+    <a href="/edit/{{ r.entry_id }}" class="text-blue-400 hover:underline" title="{{ r.container_name }}">{{ r.display_name or r.name }}</a>
     {% if r.stack_name %}<span class="text-xs text-gray-500 ml-1">{{ r.stack_name }}</span>{% endif %}
   </td>
   <td class="px-3 py-2 text-xs">

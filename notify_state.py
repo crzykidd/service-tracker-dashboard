@@ -57,7 +57,7 @@ SUMMARY_TOPIC = "summary"
 
 # What changes a topic's payload. Cached `last_*` result columns are left out
 # on purpose: every health tick writes those, and a sync per tick is wasteful.
-_ENTRY_ATTRS = ("container_name", "host", "group_id", "source", "deleted_at",
+_ENTRY_ATTRS = ("container_name", "friendly_name", "host", "group_id", "source", "deleted_at",
                 "internalurl", "externalurl", "is_static", "image_tag", "ha_publish",
                 "ip", "mac", "network", "stream_id", "inventory_missing", "inventory_missing_since",
                 # The image update check's computed columns (PRD 24): a changed state or newer
@@ -136,7 +136,9 @@ def check_payload(entry, check, last_change):
         "state": check_state(check),
         "entry_id": entry.id,
         "std_entry_id": entry.id,
-        "entry_name": entry.container_name,
+        "entry_name": entry.display_name,
+        # Additive (friendly name): the stable name, for automations that matched on it.
+        "container_name": entry.container_name,
         "host": entry.host,
         "group": entry.group.group_name if entry.group is not None else None,
         "source": entry.source,
@@ -205,7 +207,7 @@ def image_payload(entry, info):
     return {
         "installed_version": installed,
         "latest_version": latest,
-        "title": parsed.repository if parsed is not None else entry.container_name,
+        "title": parsed.repository if parsed is not None else entry.display_name,
         "release_url": info["release_url"],
         "release_summary": summary,
         "state": state,
@@ -223,7 +225,9 @@ def entry_payload(entry, health, since, image_enabled=None):
         "image_update_state": info["state"] if info else None,
         "entry_id": entry.id,
         "std_entry_id": entry.id,
-        "name": entry.container_name,
+        "name": entry.display_name,
+        # Additive (friendly name): `name` is the display name; this is the container name.
+        "container_name": entry.container_name,
         "host": entry.host,
         "group": entry.group.group_name if entry.group is not None else None,
         "source": entry.source,

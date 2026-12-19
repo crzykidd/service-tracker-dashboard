@@ -10,7 +10,7 @@
       {% if part == 'main' %}
         <div class="settings-card-title">{{ widget.widget_name }}
           {% if widget.services and widget.services[0] %}
-          <span class="settings-hint-inline">{{ widget.services[0].container_name }} ({{ widget.services[0].host or "no host" }})</span>
+          <span class="settings-hint-inline">{{ widget.services[0].display_name }} ({{ widget.services[0].host or "no host" }})</span>
           {% else %}<span class="settings-hint-inline">not attached</span>{% endif %}
         </div>
         <div class="settings-card-second">Last update {{ last_value.last_updated.strftime('%Y-%m-%d %H:%M:%S') if last_value else '—' }}

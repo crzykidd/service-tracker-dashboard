@@ -73,7 +73,7 @@
 
                     {# ── Tile wrapper ──────────────────────────────────── #}
                     {% set _h = entry_health(entry) %}
-                    <div class="tile-wrapper">
+                    <div class="tile-wrapper" data-names="{{ ([entry.display_name, entry.container_name]|unique|join(" "))|lower }}">
                         <div class="tile{% if _is_headless %} tile-headless{% endif %}{% if _h.state in ('degraded', 'down') %} entry-health-{{ _h.state }}{% endif %}"
                              data-internalurl="{{ entry.internalurl if entry.internalurl else '' }}"
                              data-externalurl="{{ entry.externalurl if entry.externalurl else '' }}">
@@ -82,7 +82,7 @@
                             <div class="tile-icon">
                                 {% if entry.image_icon %}
                                     <img src="{{ url_for('dashboard.serve_image', filename=entry.image_icon) }}"
-                                         alt="{{ entry.container_name }} icon"
+                                         alt="{{ entry.display_name }} icon"
                                          onerror="this.style.display='none'; this.parentElement.innerHTML = '<span class=\'icon-placeholder\'>🚫</span>';">
                                 {% else %}
                                     <span class="icon-placeholder">📦</span>
@@ -91,7 +91,7 @@
 
                             {# Name (full width) with the host underneath when shown #}
                             <div class="tile-details">
-                                <strong class="container-name" title="{{ entry.container_name }}">{{ entry.container_name }}</strong>{% with variant='icon' %}{% include "partials/image_update_badge.html" %}{% endwith %}
+                                <strong class="container-name" title="{{ entry.container_name }}">{{ entry.display_name }}</strong>{% with variant='icon' %}{% include "partials/image_update_badge.html" %}{% endwith %}
                                 {% if entry.id in host_label_ids %}<span class="tile-host" title="{{ entry.host }}">{{ entry.host }}</span>{% endif %}
                             </div>
 
@@ -188,9 +188,9 @@
                                     {% else %}
                                         <button class="status-icon status-icon-trash tile-trash-btn"
                                                 data-entry-id="{{ entry.id }}"
-                                                data-container-name="{{ entry.container_name }}"
+                                                data-container-name="{{ entry.display_name }}"
 data-stream="{{ 1 if entry.is_stream else 0 }}"
-                                                title="Delete {{ entry.container_name }}">
+                                                title="Delete {{ entry.display_name }}">
                                             <i class="ti ti-trash" aria-hidden="true"></i>
                                         </button>
                                     {% endif %}
@@ -199,7 +199,7 @@ data-stream="{{ 1 if entry.is_stream else 0 }}"
                                     <button class="tile-chevron"
                                             data-drawer="drawer-{{ entry.id }}"
                                             aria-expanded="false"
-                                            aria-label="Expand details for {{ entry.container_name }}"
+                                            aria-label="Expand details for {{ entry.display_name }}"
                                             title="Expand details">
                                         <i class="ti ti-chevron-down" aria-hidden="true"></i>
                                     </button>
@@ -236,7 +236,7 @@ data-stream="{{ 1 if entry.is_stream else 0 }}"
                                 {% if not entry.is_static %}
                                 <button class="drawer-btn drawer-btn-delete"
                                         data-entry-id="{{ entry.id }}"
-                                        data-container-name="{{ entry.container_name }}"
+                                        data-container-name="{{ entry.display_name }}"
 data-stream="{{ 1 if entry.is_stream else 0 }}">
                                     <i class="ti ti-trash" aria-hidden="true"></i> Delete
                                 </button>

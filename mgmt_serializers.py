@@ -156,6 +156,8 @@ def entry_out(entry: ServiceEntry) -> EntryOut:
     return {
         "id": entry.id,
         "name": entry.container_name,
+        "friendly_name": entry.friendly_name,
+        "display_name": entry.display_name,
         "host": entry.host,
         "description": entry.description,
         "source": entry.source,

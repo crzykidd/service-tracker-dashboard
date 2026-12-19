@@ -131,6 +131,7 @@
 | 0.121   | 2026-12-13 | v0.14.0 released: the Container check follows Docker's healthcheck (§13.8, §5.14, GitHub #102) and API revision 9 (§18.1, feature `docker_health`); dependency bumps (cryptography 51.0.1, httpx 0.29.0, markdown 3.11.4). The notifier sends `docker_health` from 0.8.0. |
 | 0.122   | 2026-12-17 | 0.15.0 phase a1 (`prov-01`; design `docs/design/2026-11-22-moves-and-label-settings.md`), on `dev`, unreleased: per-field provenance. New §5.15 (migration `d2a7f5c9e641`: `<field>_source` columns on `service_entry` and `health_check`, with the backfill), §8.7 generalised from URLs to every provenance field (rules, the `provenance.py` helper, "No group", `register_field_ownership: notifier_wins` deprecated), new §26 (the 0.15.0 section; §26.1 delivered so far). Register fixes: the icon and the URL-check toggles are no longer overwritten, group and sort follow provenance, absent `networks` / `exposed_ports` / `published_ports` no longer clear. No wire-contract change (API revision 10 comes with phase b). |
 | 0.123   | 2026-12-17 | 0.15.0 phase a2 (`prov-02`), on `dev`, unreleased: provenance surfaces. §8.7 gains the badge and Reset behaviour, §14.3 the `sources` field and the `reset` request field (entries and URL checks), §20.2 the export rule (a Docker entry exports only `ui_edit` values; check `enabled_source` / `settings_source`) and that import writes `ui_edit`; new §26.2. No schema change, no wire-contract change on register; the management API additions belong to API revision 10 (bumped in phase b). |
+| 0.124   | 2026-12-19 | 0.15.0 phase a3 (`fname-01`), on `dev`, unreleased: friendly name. New §5.16 (migration `a9c3e5b7d142`: `service_entry.friendly_name` and `friendly_name_source`), §26.3 (the field, its display sites and surfaces), and short notes in §8.7 (the field is a provenance field), §14.3 (`friendly_name`, `display_name`, `?q=`, `reset`), §14.7 (MCP), §15.5 (the host label compares display names), §17.3 (`name` / `entry_name` carry the display name, additive `container_name`), §17.4 (HA device name) and §20.2 (export and import). The register field and label (`dockernotifier.std.friendly_name`) are phase b. |
 
 ---
 
@@ -652,6 +653,13 @@ differs from the icon derived from the image name (a label-set icon cannot be to
 NULL; manual and stream entries are `ui_edit` where a value is set; `settings_source` is `ui_edit`
 where a URL check has a non-default setting; `enabled_source` stays NULL.
 
+### 5.16 Friendly name (migration `a9c3e5b7d142`)
+
+`service_entry.friendly_name` (`String(128)`, nullable) and `friendly_name_source` (`String(16)`,
+nullable; `ui_edit`, `explicit_label` or NULL, as §5.15). No foreign key, so no index; no backfill (every
+row starts NULL / NULL). The display name is `ServiceEntry.display_name`: the friendly name when set,
+else `container_name`. Semantics in §26.3.
+
 ---
 
 ## 6. Historical Baseline: State at v0.4.14
@@ -987,6 +995,8 @@ returns to `auto`) and the source becomes NULL, so the next register refills it 
 image; a URL is cleared and re-synthesized. Resetting a URL check restores its probe settings to the
 defaults and drops ownership of the settings and the on/off switch, but keeps the on/off value, so a
 reset never turns a check off. The management API reports `sources` and takes `reset`.
+
+**Friendly name (0.15.0, §26.3)** is a provenance field too (`friendly_name_source`); it has no auto value, so unset means "show the container name". A Docker entry's Edit page shows its badge and Reset like the others.
 
 ### 8.8 Per-interpreter settings
 
@@ -2247,6 +2257,8 @@ All paths are under `/api/v1`. Every list endpoint takes `limit` (default
   `stale_streams` (a `down` line per stale stream) and `counts.streams_stale`;
   `failing` stays entry-only.
 
+**Friendly name (0.15.0, §26.3).** `EntryOut` gains `friendly_name` (nullable) and `display_name` (the friendly name, else `name`); `name` stays the container name, so no client changes meaning. `POST /entries` and `PATCH /entries/<id>` take `friendly_name` (any entry; null or an empty string clears it; at most 128 characters, no control characters; duplicates allowed), `sources.friendly_name` reports its provenance and `reset: ["friendly_name"]` hands it back. `GET /entries?q=` also matches it. `GET /health/summary` `failing[]` rows and `GET /image-updates` entry rows gain `display_name`; `GET /ports` rows keep their exact shape. A change is audited as `{"friendly_name": [old, new]}`.
+
 ### 14.4 Groups, widgets and runtime settings [`v080-03-groups-widgets-settings`] — Delivered in v0.8.0
 
 | Method + path | Scope | Purpose |
@@ -2373,6 +2385,8 @@ view of the log is not built yet.
 **As built (v080-05):** `mcp/std_mcp.py` (`MCPServer` over stdio, `mcp==2.3.0` since the 2.x port, `httpx` client; first built on FastMCP and `mcp==1.30.0`) with its own `mcp/requirements.in` / `requirements.txt` and `mcp/README.md`. Env: `STD_URL`, `STD_API_KEY`, optional `STD_VERIFY_TLS` and `STD_TIMEOUT`. `main()` calls `GET /whoami` and exits with the reason on a bad key; a `read` key registers 9 read tools, a `write` key adds 12 write tools (21 in all). Beyond the §14.7 list: `list_widget_types` (so `set_widget` can be filled in) and `remove_widget`. `update_entry` / `update_check` take a `fields` object so that absent (untouched) and null (clear) stay distinct; `upsert_group` is client-side (list, then create or patch by exact name; optional `new_name`). Errors become tool errors as `HTTP <status> (<meaning>): <error>` plus the API's `details`. `.dockerignore` keeps `mcp/` out of the image; `requirements-dev.txt` includes `mcp/requirements.txt` so `tests/test_mcp_server.py` runs in the CI `Test` job (fake transport for every tool, scope gating, error mapping, every tool's method and path checked against `/api/v1/openapi.json`, and a flow against the real app via `httpx.WSGITransport`). No STD server change, no schema change.
 
 **v0.9.0 addition (§15.7):** one-command install with `uv run` (PEP 723 header in `std_mcp.py`), a startup version comparison against `whoami.version`, and a `server_info` tool.
+
+**0.15.0.** `create_manual_entry` takes `friendly_name`; `update_entry` accepts `friendly_name` and `reset: ["friendly_name"]`; `get_entry` / `list_entries` return `friendly_name` and `display_name` as the API does.
 
 ### 14.8 Out of scope for v0.8.0
 
@@ -2598,6 +2612,8 @@ expiry, even though the HTTP status is fine.
   set (`always` approximates the old behavior). The Dashboard table already
   has a Host column and is unchanged.
 - No schema, register-contract or job change.
+
+**0.15.0.** "The name is shared" is judged on the display name (the friendly name, else the container name): two entries that look the same to the operator get the host label, two that were distinguished by a friendly name do not.
 
 ---
 
@@ -2862,6 +2878,8 @@ UTC ISO 8601 (`2026-11-16T21:25:12Z`).
   retained on that broker.
 - Out of scope: publishing every result (parked in FUTURE.md).
 
+**0.15.0 (friendly name, §26.3).** The entry payload `name` and the check payload `entry_name` carry the display name; both payloads gain an additive `container_name` (the stable name for automations that matched on it). The image-update payload `title` falls back to the display name. `friendly_name` is one of the attributes whose change requests a sync; topics and ids do not change.
+
 ### 17.4 Home Assistant discovery [`notif-03-home-assistant-discovery`] — Delivered
 
 Per channel, **Add to Home Assistant** (`ha_discovery`, default off) publishes
@@ -2953,6 +2971,8 @@ check) and the three `ha_*` channel config keys; the MCP `create_manual_entry`
 
 Out of scope, parked in FUTURE.md: a "Check now" button entity (needs a
 security review) and per-result latency sensors.
+
+**0.15.0.** The HA device name is `<prefix> <display name> (<host>)`; a friendly-name change republishes the discovery configs with the new name. Device and entity identifiers (`<node>_entry_<id>`, `unique_id`) never change.
 
 ### 17.5 Purge [`notif-05-purge`] — Delivered
 
@@ -3838,6 +3858,8 @@ YAML opens with a short comment listing what is not included.
   the MCP server has `backup_settings`, `list_backups`, `export_config` and `run_backup`.
   `API_REVISION` is 5 (§18.1).
 
+**Friendly name (0.15.0).** `EntryRecord` gains an optional `friendly_name`: manual, stream and locked Docker entries export it when set, an unlocked Docker entry only when its source is `ui_edit` (a label-owned value comes back from compose). Import validates it (`entry_rules.validate_friendly_name`), writes it as `ui_edit`, and leaves it alone when the file has none. `format_version` stays 1.
+
 ### 20.3 Import (Delivered in 0.11.0; bak-03 engine, bak-04 UI and API)
 
 Import matches the file's records against the database **now** and shows a dry-run
@@ -4494,3 +4516,33 @@ clearing (b); duplicate detection and merge (c1, c2).
    every value; URL checks export `enabled_source` and `settings_source` (`auto` for NULL); import writes
    `ui_edit` for every entry value it sets and restores the check sources (an older file: `ui_edit` where the
    value differs from the default). A locked Docker entry exports every value, as before (register skips it, so nothing would supply them again).
+
+### 26.3 Friendly name (phase a3, delivered on `dev`)
+
+An entry can have a **friendly name**: when set, it is the name STD displays. It is never the identity
+(`(host, container_name)` stays the register key, and every id, topic, URL and the audit log keep the
+container name). Duplicates are allowed; `entry_rules.find_duplicate` ignores it.
+
+1. **Field.** `friendly_name` (§5.16): trimmed, empty or whitespace = NULL, at most 128 characters
+   (`NAME_MAX`, the same as `container_name`), no control characters. One validator,
+   `entry_rules.validate_friendly_name`, serves the Add and Edit pages, the management API and the importer.
+2. **Provenance.** A UI or API edit records `ui_edit` (only when the value changed); clearing it returns it
+   to NULL / NULL; **Reset** (Docker entries) does the same. There is no auto value. A label cannot set it
+   yet (phase b, `dockernotifier.std.friendly_name`, API revision 10). Register, adoption and stream
+   snapshots never write it, so it survives all of them.
+3. **Set by.** The Add page ("Friendly name (optional)"), the Edit page (above the name, with the §8.7
+   badge on Docker entries; a Docker entry's container name is shown read-only below it), the management
+   API and MCP (§14.3, §14.7), and import (§20.2).
+4. **Shown by `ServiceEntry.display_name`** (the one helper): the Dashboard, Tiled and Compact views (the
+   container name is the tooltip, and the secondary subtitle in the detail panel), delete confirmations and
+   flash messages, Settings → Deleted, Home Assistant and Widgets lists, the Ports page (tooltip is the
+   container name), the image-update list, sorting in the three views (`view_helpers`), the same-name host
+   label (§15.5), the HA device name (§17.4) and MQTT `name` / `entry_name` (§17.3). The Ports and
+   image-update APIs, stream link offers, audit and logs keep the container name.
+5. **Search.** Each row or tile carries `data-names` (display name and container name, lowercased) and the
+   filter box matches it, so an entry is found by either name; `GET /entries?q=` matches both too.
+6. **Cost.** `display_name` reads a column already loaded, so the three views issue no extra queries (the
+   query-count guard in `tests/test_rollup_filters.py` and a friendly-name variant stay flat).
+
+Not in this phase: the register field and label (phase b); a friendly name as move evidence (c1) and in
+merge (c2).

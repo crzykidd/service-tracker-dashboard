@@ -127,7 +127,8 @@ window.stdPost = function (url, options) {
       if (view === 'dashboard') {
         document.querySelectorAll('table tbody tr[data-entry]').forEach(row => {
           const group  = (row.dataset.group  || '').toLowerCase();
-          const name   = (row.dataset.container || '').toLowerCase();
+          // `data-names` = display name + container name (a friendly name is searched with both).
+          const name   = (row.dataset.names || row.dataset.container || '').toLowerCase();
           const stack  = (row.dataset.stack  || '').toLowerCase();
           row.style.display =
             (group.includes(filter) || name.includes(filter) || stack.includes(filter)) ? '' : 'none';
@@ -140,7 +141,7 @@ window.stdPost = function (url, options) {
 
       } else if (view === 'compact') {
         document.querySelectorAll('.compact-tile:not(.group-header)').forEach(tile => {
-          const name   = (tile.querySelector('.container-name')?.textContent || '').toLowerCase();
+          const name   = (tile.dataset.names || tile.querySelector('.container-name')?.textContent || '').toLowerCase();
           const host   = (tile.querySelector('.host-name')?.textContent      || '').toLowerCase();
           const prev   = tile.previousElementSibling;
           const grpTxt = (prev && prev.classList.contains('group-header'))
@@ -151,7 +152,7 @@ window.stdPost = function (url, options) {
       } else {
         // tiled (default)
         document.querySelectorAll('.tile-wrapper').forEach(wrapper => {
-          const name   = (wrapper.querySelector('.container-name')?.textContent || '').toLowerCase();
+          const name   = (wrapper.dataset.names || wrapper.querySelector('.container-name')?.textContent || '').toLowerCase();
           const grpCon = wrapper.closest('[data-group-container]');
           const grpTxt = grpCon?.previousElementSibling?.textContent?.toLowerCase() || '';
           wrapper.style.display = (name.includes(filter) || grpTxt.includes(filter)) ? '' : 'none';

@@ -5,6 +5,30 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-19 — 0.15.0 phase a3 (friendly name): calls made while building
+
+- **`display_name` on the three Ports/API rows: only where nothing pinned the shape.** `GET /ports` rows
+  are asserted to an exact key set (`tests/test_ports.py`), so they keep it (`name` stays the container
+  name); the Ports page adds `display_name` in its route instead, from the entries it already loaded (no
+  extra query). `GET /health/summary` `failing[]` and `GET /image-updates` entry rows gained the additive
+  `display_name`. Confirm whether `GET /ports` should gain it too (then that test changes).
+- **A Docker entry's container name input is read-only on the Edit page** (design 4.4: "stays shown,
+  read-only"). The handler is unchanged (the browser still submits the value); the API already refuses a
+  Docker rename.
+- **`view_helpers` tolerates stand-ins without `display_name`** (`getattr` fallback): existing tests build
+  bare namespace objects for the host-label helper and the notifier objects are real models everywhere else.
+- **A locked Docker entry exports its friendly name** whatever the source (the a2 rule, via `owned()`).
+- **Not on `to_dict()`.** The legacy format-0 entry dict (kept so an older STD can read a backup) is left as
+  is; the field travels in export format v1.
+- **Flash messages use the display name**; `duplicate_message`, restore clash messages, logs and the audit
+  `name` keep the container name. The delete popover shows the display name, the server-side delete check
+  (`delete_confirmation`) still compares the container name.
+- **Search text** is one `data-names` attribute (display name then container name, lowercased,
+  de-duplicated) on a Dashboard row, a Tiled wrapper and a Compact tile; the JS falls back to the old
+  sources when it is absent.
+
+---
+
 ## 2026-12-17 — 0.15.0 phase a2 (provenance surfaces): calls made while building
 
 - **Badges and Reset on Docker entries only.** Manual and stream entries have no label to hand a value

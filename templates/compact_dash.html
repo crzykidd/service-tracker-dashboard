@@ -18,7 +18,7 @@
     {% else %}
       {% set _target_url = item.entry.internalurl or item.entry.externalurl %}
       {% set _h = entry_health(item.entry) %}
-      <div class="compact-tile{% if not _target_url %} cursor-default{% endif %}{% if _h.state in ('degraded', 'down') %} entry-health-{{ _h.state }}{% endif %}"
+      <div data-names="{{ ([item.entry.display_name, item.entry.container_name]|unique|join(" "))|lower }}" class="compact-tile{% if not _target_url %} cursor-default{% endif %}{% if _h.state in ('degraded', 'down') %} entry-health-{{ _h.state }}{% endif %}"
            {% if _target_url %}onclick="if (event.target.closest('.uptime-strip, .compact-expand-btn')) return; window.open('{{ _target_url }}', '_blank')"{% endif %}>
         <div>
           {% if item.entry.image_icon %}
@@ -30,7 +30,7 @@
           {% endif %}
         </div>
         <div style="overflow:hidden;">
-          <div class="container-name" title="{{ item.entry.container_name }}">{{ item.entry.container_name }}{% with entry=item.entry, variant='compact' %}{% include "partials/image_update_badge.html" %}{% endwith %}</div>
+          <div class="container-name" title="{{ item.entry.container_name }}">{{ item.entry.display_name }}{% with entry=item.entry, variant='compact' %}{% include "partials/image_update_badge.html" %}{% endwith %}</div>
           {% if item.entry.id in host_label_ids and item.entry.host %}
           <div class="host-name" title="{{ item.entry.host or "" }}">{{ item.entry.host or "" }}</div>
           {% endif %}
@@ -38,7 +38,7 @@
         <span class="compact-end">
           <button type="button" class="compact-expand-btn" data-compact-expand="{{ item.entry.id }}"
                   aria-haspopup="dialog"
-                  aria-label="Show details for {{ item.entry.container_name }}"
+                  aria-label="Show details for {{ item.entry.display_name }}"
                   title="Show details">
             <i class="ti ti-chevron-down" aria-hidden="true"></i>
           </button>

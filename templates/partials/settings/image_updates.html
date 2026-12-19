@@ -118,7 +118,7 @@
       <div class="settings-card-main">
         <div class="settings-card-title"><code>{{ p.ref }}</code></div>
         <div class="settings-card-summary settings-card-summary--wrap">{{ p.error }}
-          &middot; used by {% for m in p.entries %}{{ m.name }}{% if m.host %} ({{ m.host }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+          &middot; used by {% for m in p.entries %}{{ m.display_name }}{% if m.host %} ({{ m.host }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</div>
       </div>
     </div>
     {% else %}

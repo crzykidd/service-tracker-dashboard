@@ -42,9 +42,9 @@
         <div class="ha-row" data-ha-row data-ha-source="{{ g.label }}">
           <span>
             <input type="hidden" name="ha_entry_ids" value="{{ e.id }}">
-            <input type="checkbox" name="ha_publish" value="{{ e.id }}" aria-label="Publish {{ e.container_name }}" {% if e.ha_publish %}checked{% endif %}>
+            <input type="checkbox" name="ha_publish" value="{{ e.id }}" aria-label="Publish {{ e.display_name }}" {% if e.ha_publish %}checked{% endif %}>
           </span>
-          <span class="name">{{ e.container_name }}</span>
+          <span class="name">{{ e.display_name }}{% if e.friendly_name %} <span class="muted">{{ e.container_name }}</span>{% endif %}</span>
           <span class="muted host">{{ e.host or '' }}</span>
           <span class="pill" data-ha-group>{{ e.group.group_name if e.group else '' }}</span>
         </div>

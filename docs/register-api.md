@@ -123,6 +123,9 @@ Rules:
   `sources`, and `PATCH` takes `reset: [field, ...]` (a URL check takes `reset: true`). Reset clears the
   value and its source, so the next register refills it from the label or the image. These management
   API additions belong to API revision 10.
+- `friendly_name` (display name, max 128, set in the UI or the management API as `friendly_name`) is shown
+  instead of the container name; register never writes it. The `dockernotifier.std.friendly_name` label
+  arrives in the same revision-10 phase as the other new labels.
 
 The `register_field_ownership` setting only matters for group and sort priority:
 

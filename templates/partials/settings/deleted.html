@@ -18,7 +18,7 @@
       {% for row in deleted_rows %}
       {% call(part) card_row(attrs='data-deleted-id="' ~ row.entry.id ~ '"') %}
         {% if part == 'main' %}
-          <div class="settings-card-title">{{ row.entry.container_name }}{% if row.entry.host %} <span class="settings-hint-inline">{{ row.entry.host }}</span>{% endif %}</div>
+          <div class="settings-card-title">{{ row.entry.display_name }}{% if row.entry.friendly_name %} <span class="settings-hint-inline">{{ row.entry.container_name }}</span>{% endif %}{% if row.entry.host %} <span class="settings-hint-inline">{{ row.entry.host }}</span>{% endif %}</div>
           <div class="settings-card-summary">Deleted {{ row.entry.deleted_at.strftime('%Y-%m-%d %H:%M') }} &middot;
             {% if row.days_left == 0 %}purged at the next nightly run{% else %}purged in {{ row.days_left }} day{{ '' if row.days_left == 1 else 's' }}{% endif %}</div>
         {% else %}
@@ -26,7 +26,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn-secondary btn-sm">Restore</button>
           </form>
-          {% call kebab('deleted-menu-' ~ row.entry.id, row.entry.container_name) %}
+          {% call kebab('deleted-menu-' ~ row.entry.id, row.entry.display_name) %}
             {{ menu_form_item(url_for('dashboard.purge_deleted_entry', id=row.entry.id), 'Delete permanently', danger=True,
                 confirm='Permanently delete this entry? This cannot be undone.') }}
           {% endcall %}
@@ -57,7 +57,7 @@
             <select name="entry_id" required class="input-clean" style="width:14rem" aria-label="Attach {{ row.widget.widget_name }} to a service">
               <option value="">Attach to service...</option>
               {% for e in attachable_entries %}
-              <option value="{{ e.id }}">{{ e.container_name }} ({{ e.host or "no host" }})</option>
+              <option value="{{ e.id }}">{{ e.display_name }} ({{ e.host or "no host" }})</option>
               {% endfor %}
             </select>
             <button type="submit" class="btn-secondary btn-sm">Attach</button>

@@ -281,6 +281,7 @@ def _check_entry(rec, legacy):
         if ident.pre_link_host and len(ident.pre_link_host) > entry_rules.HOST_MAX:
             errs.append(f"pre_link_host is limited to {entry_rules.HOST_MAX} characters")
     errs += [e["message"] for e in entry_rules.validate_basic(name, host, rec.description)]
+    errs += [e["message"] for e in entry_rules.validate_friendly_name(rec.friendly_name)[1]]
     for which in ("internalurl", "externalurl"):
         value = getattr(rec, which)
         if value is not None:
@@ -789,6 +790,9 @@ def _entry_diffs(rec, entry, L, D):
             diffs.append(FieldDiff("sort_priority", rec.sort_priority, entry.sort_priority,
                                    MISSING if fresh else DIFFERS))
     _diff(diffs, "description", rec.description, entry.description, not _norm(entry.description))
+    # Absent in an older file or a label-owned value: nothing is written (the value is the operator's).
+    _diff(diffs, "friendly_name", entry_rules.validate_friendly_name(rec.friendly_name)[0],
+          entry.friendly_name, not _norm(entry.friendly_name))
     # The icon is stored as `entry_rules.resolve_icon` writes it (`name` -> `name.svg`).
     _diff(diffs, "image_icon", entry_rules.resolve_icon(rec.image_icon)[0],
           entry_rules.resolve_icon(entry.image_icon)[0] or entry.image_icon, not _norm(entry.image_icon))
@@ -1607,6 +1611,9 @@ class _Applier:
         elif name == "description":
             entry.description = value.strip()[:entry_rules.DESCRIPTION_MAX]
             entry.description_source = provenance.UI_EDIT if entry.description else None
+        elif name == "friendly_name":
+            entry.friendly_name = entry_rules.validate_friendly_name(value)[0]
+            entry.friendly_name_source = provenance.UI_EDIT if entry.friendly_name else None
         elif name == "image_icon":
             entry.image_icon = entry_rules.resolve_icon(value)[0] or None
             entry.image_icon_source = provenance.UI_EDIT if entry.image_icon else None

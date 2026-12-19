@@ -21,6 +21,13 @@
         <input type="text" name="container_name" id="container_name" required maxlength="128" class="input-clean" placeholder="e.g., Proxmox" value="{{ fv('container_name', '') }}">
       </div>
 
+      <!-- Friendly name (optional) -->
+      <div class="mb-5">
+        <label for="friendly_name" class="block text-sm font-medium text-gray-400 mb-1">Friendly name (optional)</label>
+        <input type="text" name="friendly_name" id="friendly_name" maxlength="128" class="input-clean" placeholder="Shown instead of the name" value="{{ entry.get('friendly_name', '') }}">
+        <p class="mt-1 text-xs text-gray-500">The name the dashboards show. The Name above stays the entry's identity.</p>
+      </div>
+
       <!-- Host (optional) -->
       <div class="mb-5">
         <label for="host" class="block text-sm font-medium text-gray-400 mb-1">Docker host (optional)</label>

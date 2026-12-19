@@ -184,6 +184,7 @@ class EntryRecord(_Rec):
     identity: EntryIdentity
     is_static: bool = False
     description: str | None = None
+    friendly_name: str | None = None    # the displayed name; a Docker entry exports it only when `ui_edit` (or locked)
     image_icon: str | None = None
     image_repo_url: str | None = None   # operator-owned override, all kinds
     # Image update check, Docker entries only, written only when not the default
@@ -329,6 +330,7 @@ def _entry_record(entry):
     return EntryRecord(
         kind=kind, identity=identity, is_static=bool(entry.is_static),
         description=(entry.description or None) if owned("description_source") else None,
+        friendly_name=(entry.friendly_name or None) if owned("friendly_name_source") else None,
         image_icon=(entry.image_icon or None) if owned("image_icon_source") else None,
         image_repo_url=(entry.image_repo_url or None) if owned("image_repo_url_source") else None,
         image_update_policy=(entry.image_update_policy if kind == "docker"

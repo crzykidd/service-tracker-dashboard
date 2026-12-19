@@ -66,9 +66,10 @@ def hub_device(node, device_prefix, version):
 
 
 def device_name(device_prefix, entry):
-    """`<prefix> <name> (<host>)`; no host (a manual entry) is `<prefix> <name>`.
+    """`<prefix> <name> (<host>)`; no host (a manual entry) is `<prefix> <name>`. `<name>` is the
+    display name (friendly name, else container name); the device identifiers never change.
     The host is always shown so same-named entries on different hosts differ."""
-    name = f"{device_prefix} {entry.container_name}"
+    name = f"{device_prefix} {entry.display_name}"
     host = (entry.host or "").strip()
     return f"{name} ({host})" if host else name
 

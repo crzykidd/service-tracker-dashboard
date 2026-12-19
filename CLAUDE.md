@@ -213,7 +213,7 @@ rule come from the `code-checkin-and-pr` snippet above. Project extension:
 ## Build Status
 
 Current shipped release: **v0.14.0** (latest tag on `main`, once cut).
-In flight: 0.15.0 (moves/label-settings/friendly-name design at API revision 10, phases a1-c2 in `prompts/`); phases a1 (provenance core) and a2 (provenance surfaces) are on `dev`.
+In flight: 0.15.0 (moves/label-settings/friendly-name design at API revision 10, phases a1-c2 in `prompts/`); phases a1 (provenance core), a2 (provenance surfaces) and a3 (friendly name) are on `dev`.
 
 > Keep this to the two lines above; CHANGELOG and git tags are the record
 > of what shipped. Update them on each release / when work starts on `dev`.

@@ -53,7 +53,7 @@ SCRIPT_URL = "https://raw.githubusercontent.com/crzykidd/service-tracker-dashboa
 # Fields the PATCH endpoints accept. Checked client-side so that a typo gives a
 # readable error, not a round trip. The server stays the authority.
 ENTRY_PATCH_FIELDS = {
-    "name", "host", "description", "group", "internalurl", "externalurl",
+    "name", "friendly_name", "host", "description", "group", "internalurl", "externalurl",
     "icon", "image_repo_url", "sort_priority", "locked", "ha_publish",
     "image_update_policy", "image_update_scope", "image_tag_pattern", "reset",
 }
@@ -349,7 +349,7 @@ def build_server(client: StdClient, scope: str, version_info: dict | None = None
 
         status: all | failing | healthy | unknown | stale (derived health state; use `failing` to see what is broken).
         source: all | notifier (Docker containers) | manual (added by hand) | stream (pushed by an inventory sidecar).
-        q: case-insensitive search of name, host, stack and description.
+        q: case-insensitive search of name, friendly name, host, stack and description.
         Returns {items, total, limit, offset}.
         """
         return client.request("GET", "/entries", params=dict(
@@ -519,11 +519,12 @@ def build_server(client: StdClient, scope: str, version_info: dict | None = None
                             group: str | None = None, internalurl: str | None = None,
                             externalurl: str | None = None, icon: str | None = None,
                             sort_priority: int | None = None, locked: bool = False,
-                            ha_publish: bool = False,
+                            ha_publish: bool = False, friendly_name: str | None = None,
                             url_checks: dict | None = None,
                             checks: list[dict] | None = None) -> dict:
         """Add a manual (non-Docker) entry, optionally with checks.
 
+        friendly_name: the name the dashboards show instead of `name` (max 128 characters; `name` stays the entry's key).
         group: group name; created if missing; omit to leave the entry ungrouped.
         ha_publish: true publishes the entry to Home Assistant (default false; needs a channel with Add to Home Assistant on).
         url_checks: settings for the URL checks, e.g.
@@ -534,7 +535,7 @@ def build_server(client: StdClient, scope: str, version_info: dict | None = None
             [{"target": "nas.lan", "check_type": "ping"}, {"target": "http://nas.lan:5000/health", "mode": "body", "interval_seconds": 60}]
             tcp targets are `host:port`. A dns check takes the DNS server as target plus dns_name (see add_check).
         """
-        body = _drop_none(name=name, host=host, description=description, group=group,
+        body = _drop_none(name=name, friendly_name=friendly_name, host=host, description=description, group=group,
                           internalurl=internalurl, externalurl=externalurl, icon=icon,
                           sort_priority=sort_priority, url_checks=url_checks, checks=checks)
         body["locked"] = locked
@@ -545,9 +546,9 @@ def build_server(client: StdClient, scope: str, version_info: dict | None = None
     def update_entry(entry_id: int, fields: dict) -> dict:
         """Edit an entry. `fields` names only what changes; a field left out is untouched and a field set to null clears it.
 
-        Allowed: name, host (manual entries only), description, group (group name; null ungroups), internalurl, externalurl, icon, image_repo_url (http(s) override for the image repository link; null clears it), sort_priority, locked, ha_publish (true publishes the entry's device to Home Assistant, default false; only matters when a notification channel has Add to Home Assistant on).
+        Allowed: name, friendly_name (the name the dashboards show; any entry; null clears it), host (manual entries only), description, group (group name; null ungroups), internalurl, externalurl, icon, image_repo_url (http(s) override for the image repository link; null clears it), sort_priority, locked, ha_publish (true publishes the entry's device to Home Assistant, default false; only matters when a notification channel has Add to Home Assistant on).
         Docker entries also take the image update settings: image_update_policy (auto | tags | digest | off), image_update_scope (any | minor | patch; null = the global default) and image_tag_pattern (a full-match regex for the tag model; null clears it).
-        reset: a list of field names handed back to their label or to auto (description, group, icon, sort_priority, image_repo_url, internalurl, externalurl, image_update_policy, image_update_scope, image_tag_pattern): the value is cleared and the next register refills it from the label or the image. get_entry's `sources` says which fields you own (ui_edit), which a label wrote (explicit_label) and which are automatic (null).
+        reset: a list of field names handed back to their label or to auto (description, friendly_name, group, icon, sort_priority, image_repo_url, internalurl, externalurl, image_update_policy, image_update_scope, image_tag_pattern): the value is cleared and the next register refills it from the label or the image. get_entry's `sources` says which fields you own (ui_edit), which a label wrote (explicit_label) and which are automatic (null).
         Docker-owned fields of notifier entries are rejected. A URL you edit here is protected from being overwritten by the notifier.
         A value you set here is yours (source ui_edit): a label or the notifier no longer overwrites it until you reset it.
         Example fields: {"description": "Media server", "group": "Media", "externalurl": null}

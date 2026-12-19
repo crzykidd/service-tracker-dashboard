@@ -171,6 +171,7 @@ class ServiceCheckCreate(_Request):
 
 class EntryCreate(_Request):
     name: str
+    friendly_name: str | None = None     # the name STD displays; max 128, no control characters
     host: str | None = None
     description: str | None = None
     group: str | None = None             # group name; created if missing
@@ -191,6 +192,7 @@ class EntryPatch(_Request):
     `model_fields_set`."""
 
     name: str | None = None              # manual entries only
+    friendly_name: str | None = None     # the displayed name (any entry); null/"" clears it
     host: str | None = None              # manual entries only
     description: str | None = None
     group: str | None = None
@@ -624,7 +626,9 @@ class ImageUpdateOut(TypedDict):
 
 class EntryOut(TypedDict):
     id: int
-    name: str
+    name: str                        # the container name (the entry's key); unchanged by a friendly name
+    friendly_name: str | None        # the operator's display name, if any (revision 10)
+    display_name: str                # what STD shows: friendly_name, else name (revision 10)
     host: str | None
     description: str | None
     source: str                      # "manual" | "notifier" | "stream"
@@ -684,6 +688,7 @@ class SummaryFailureOut(TypedDict):
 class SummaryEntryOut(TypedDict):
     id: int
     name: str
+    display_name: str                # friendly name, else name (additive, revision 10)
     host: str | None
     state: str
     failures: list[SummaryFailureOut]
@@ -917,6 +922,7 @@ class ImageUpdateSettingsOut(TypedDict):
 class ImageReferenceEntryOut(TypedDict):
     id: int
     name: str
+    display_name: str                # friendly name, else name (additive, revision 10)
     host: str | None
     state: str | None
     latest: str | None
