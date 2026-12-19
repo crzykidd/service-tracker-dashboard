@@ -58,6 +58,11 @@ def _scan():
     return duplicates.scan_locked()
 
 
+def _matches_ids(app):
+    with app.app_context():
+        return [m.id for m in _matches()]
+
+
 # --- pure rules -------------------------------------------------------------------------------
 
 
@@ -501,7 +506,7 @@ def test_settings_lists_the_match_and_shows_the_badge(app, admin_client):
     assert "same container name and image repository" in sec
     assert "data-match-compare" in sec and "docker01" in sec                  # host differs
     assert "1 possible move" in html                                           # nav badge title
-    assert "/merge" not in sec and "/dismiss" not in sec and ">Merge<" not in sec      # read-only here
+    assert f"/settings/duplicates/{_matches_ids(app)[0]}/merge" in sec and "/dismiss" in sec     # c2: answerable
 
 
 def test_settings_page_rescans_and_empty_state(app, admin_client):
@@ -586,7 +591,7 @@ def test_notices_on_both_edit_pages(app, admin_client):
     assert "same container name and image repository" in page_n and "Nothing has been changed" in page_n
     page_o = admin_client.get(f"/edit/{o}").get_data(as_text=True)
     assert "data-duplicate-notice" in page_o and "may have" in page_o and "moved to" in page_o and "docker02" in page_o
-    assert ">Move here<" not in page_n and ">Not the same<" not in page_n and "/merge" not in page_n
+    assert "data-duplicate-dismiss" in page_n and "Review and merge" in page_n
 
 
 def test_no_notice_without_a_match(app, admin_client):

@@ -32,6 +32,7 @@ import api_keys
 import backups
 import check_form
 import duplicates
+import entry_merge
 import entry_rules
 import export_format
 import health_history
@@ -59,6 +60,7 @@ from mgmt_schemas import (
     BackupRunRequest,
     BackupSettingsPut,
     CheckPatch,
+    DuplicateMergeRequest,
     DuplicatesSettingsPut,
     EntryCreate,
     EntryPatch,
@@ -1594,7 +1596,11 @@ def list_duplicates():
         rows = [m for m in duplicates.resolved_matches(limit=10000) if status in ("all", m.status)]
         if status == "all":
             rows = duplicates.open_matches() + rows
-    items = [duplicates.match_out(m) for m in rows[offset:offset + limit]]
+    items = []
+    for m in rows[offset:offset + limit]:
+        item = duplicates.match_out(m)
+        item["fields"] = entry_merge.plan_out(m) if m.status == duplicates.STATUS_OPEN else []
+        items.append(item)
     return _page(items, len(rows), limit, offset)
 
 
@@ -1606,6 +1612,34 @@ def scan_duplicates():
     open_now = duplicates.open_count()
     audit("duplicates_scan", None, {"open": [None, open_now], **{k: [0, v] for k, v in result.items() if v}})
     return jsonify({"ok": True, **result, "open": open_now})
+
+
+@mgmt_bp.route("/duplicates/<int:id>/merge", methods=["POST"])
+@require_api_key("write")
+def merge_duplicate(id):
+    audit("duplicate", id)
+    data = _optional_body(DuplicateMergeRequest)
+    try:
+        result = entry_merge.merge(id, data.choices, actor=g.api_key_name, app=current_app._get_current_object())
+    except entry_merge.MergeError as exc:
+        if exc.status == 400:
+            return _fail(exc.details)
+        return json_error(exc.status, exc.message, exc.details)
+    audit("duplicate", id, {"merged": [None, f"{result['removed_id']} into {result['survivor_id']}"],
+                            **result["changes"]})
+    return jsonify({"ok": True, **result})
+
+
+@mgmt_bp.route("/duplicates/<int:id>/dismiss", methods=["POST"])
+@require_api_key("write")
+def dismiss_duplicate(id):
+    audit("duplicate", id)
+    try:
+        result = entry_merge.dismiss(id, actor=g.api_key_name)
+    except entry_merge.MergeError as exc:
+        return json_error(exc.status, exc.message, exc.details)
+    audit("duplicate", id, {"status": ["open", "dismissed"]})
+    return jsonify({"ok": True, **result})
 
 
 # --- ports in use (PRD 25) ---------------------------------------------------------------

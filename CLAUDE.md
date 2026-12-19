@@ -213,7 +213,7 @@ rule come from the `code-checkin-and-pr` snippet above. Project extension:
 ## Build Status
 
 Current shipped release: **v0.14.0** (latest tag on `main`, once cut).
-In flight: 0.15.0 (moves/label-settings/friendly-name design at API revision 10, phases a1-c2 in `prompts/`); phases a1 (provenance core), a2 (provenance surfaces), a3 (friendly name) and b (settings from labels) are on `dev`.
+In flight: 0.15.0 (moves/label-settings/friendly-name design at API revision 10): all phases a1-c2 are on `dev`; 0.15.0 is ready for release prep.
 
 > Keep this to the two lines above; CHANGELOG and git tags are the record
 > of what shipped. Update them on each release / when work starts on `dev`.
@@ -466,7 +466,10 @@ provenance.py       ← pure per-field provenance rules (`ui_edit` > `explicit_l
                       pages, the management API and `check_form`; `<field>_source` columns, PRD 5.15 / 26.1
 duplicates.py       ← possible moves/renames (PRD 26.5): pure rules (`evaluate_pair`, `find_pairs`), the
                       `duplicate_stale_minutes` setting, `refresh` / `scan_locked` / `on_register` over `entry_match`;
-                      detection only (merge and dismiss are c2); register hook runs inside `_UPSERT_LOCK`, DB only
+                      detection only (the answer is `entry_merge.py`); register hook runs inside `_UPSERT_LOCK`, DB only
+entry_merge.py      ← merge / dismiss of a possible move (PRD 26.5): the OLD entry survives and takes N's key and
+                      Docker data; settings resolved per field by provenance with flips; one transaction under
+                      `_UPSERT_LOCK`, no network (MQTT/HA follow via the commit listener); stores `snapshot`
 image_update_ui.py  ← read-only view helpers for the image update badge, details line and Check now
                       (Jinja globals `image_update_info`, `image_updates_enabled`); reads stored state only
 widget_rules.py     ← widget plugin discovery + validation for the management API

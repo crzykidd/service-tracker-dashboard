@@ -460,9 +460,9 @@ def build_server(client: StdClient, scope: str, version_info: dict | None = None
 
     @read_tool
     def list_duplicates(status: str = "open", limit: int = 200, offset: int = 0) -> dict:
-        """List possible moves and renames: pairs of Docker entries that look like one container after it moved to another host or was renamed. Detection only: STD never merges, hides or changes either entry, and the old entry keeps showing its real (down) state.
+        """List possible moves and renames: pairs of Docker entries that look like one container after it moved to another host or was renamed. STD never merges or hides an entry on its own; the old entry keeps showing its real (down) state until you merge_duplicate or dismiss_duplicate.
 
-        status: open (default) | dismissed | merged | all. Returns {items, total, limit, offset}; each item has id, kind (move | rename), status, strength (strong | medium), reasons [{rule, strength, text}] (weak reasons are shown only, never a trigger), new {id, name, display_name, host, docker_status, last_api_update} (the entry reporting now), old {...} (the entry that stopped or went quiet), created_at.
+        status: open (default) | dismissed | merged | all. Returns {items, total, limit, offset}; each item has id, kind (move | rename), status, strength (strong | medium), reasons [{rule, strength, text}] (weak reasons are shown only, never a trigger), new {id, name, display_name, host, docker_status, last_api_update} (the entry reporting now), old {...} (the entry that stopped or went quiet), created_at, resolved_at, resolved_by, snapshot (merged matches: what the old entry lost), fields (open matches: the settings that differ, [{key, label, new, old, new_source, old_source, default}], default being the side a merge keeps).
         The threshold is in get_duplicates_settings; scan_duplicates rescans now.
         """
         return client.request("GET", "/duplicates", params=dict(status=status, limit=limit, offset=offset))
@@ -643,6 +643,17 @@ def build_server(client: StdClient, scope: str, version_info: dict | None = None
     def scan_duplicates() -> dict:
         """Look for possible moves and renames now (database only, no network): new pairs are added, pairs that no longer qualify are dropped, a dismissed pair is never offered again. Returns {ok, added, updated, dropped, open}; read the matches with list_duplicates."""
         return client.request("POST", "/duplicates/scan")
+
+    @write_tool
+    def merge_duplicate(duplicate_id: int, choices: dict[str, str] | None = None) -> dict:
+        """Merge a possible move into its old entry (duplicate_id is the match id from list_duplicates). The OLD entry survives: it keeps its id, checks, check history, widget and Home Assistant device, takes the new entry's host, name and Docker facts, and the new entry is soft-deleted. Each setting (friendly_name, description, group, icon, sort_priority, internalurl, externalurl, image_repo_url, image_update_policy/scope, image_tag_pattern, internal_check_enabled/settings, external_check_enabled/settings) is resolved by provenance: a UI edit beats a label beats an automatic value; a tie on a UI edit keeps the old entry's, any other tie takes the new entry's. choices flips a field away from that default, e.g. {"group": "new"} (the field keys and their defaults are in the match's fields). The overwritten values are kept in the match's snapshot; there is no undo. Returns {ok, id, status, survivor_id, removed_id, changes}. 409 when the match was already answered or the entries no longer qualify (rescan with scan_duplicates)."""
+        return client.request("POST", f"/duplicates/{duplicate_id}/merge",
+                              json=None if choices is None else {"choices": choices})
+
+    @write_tool
+    def dismiss_duplicate(duplicate_id: int) -> dict:
+        """Answer "not the same" to a possible move: the pair is never offered again and neither entry changes. Returns {ok, id, status}."""
+        return client.request("POST", f"/duplicates/{duplicate_id}/dismiss")
 
     @write_tool
     def set_duplicates_settings(stale_minutes: int) -> dict:

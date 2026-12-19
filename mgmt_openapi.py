@@ -269,11 +269,29 @@ OPERATIONS: tuple = (
        description="Pairs of Docker entries that look like one container after a move to another host or a "
                    "rename: `new` is the entry reporting now, `old` the one that stopped or went quiet, with the "
                    "evidence in `reasons` (`strong`, `medium`, or `weak` = shown only). Detection never changes "
-                   "either entry. Only matches between two active entries are listed."),
+                   "either entry; the operator answers with merge or dismiss. An open match lists in `fields` "
+                   "the settings that differ and the side a merge keeps by default. Only matches between two "
+                   "active entries are listed."),
     Op("POST", "/duplicates/scan", "write", "Look for possible moves now", S.DuplicateScanOut,
        description="Rescans every active, unlocked Docker entry (database only, no network) and updates the open "
                    "matches: new pairs are added, pairs that no longer qualify are dropped, a dismissed pair is "
                    "never offered again. Also runs when a new entry registers and when the Settings page opens."),
+    Op("POST", "/duplicates/{id}/merge", "write", "Merge a moved container into its old entry",
+       S.DuplicateMergeOut, request=S.DuplicateMergeRequest, errors=(404, 409),
+       description="Keeps the **old** entry (its id, checks, check history, widget, Home Assistant device and MQTT "
+                   "topics): it takes the new entry's host, name and Docker facts, and the new entry is "
+                   "soft-deleted (Settings -> Deleted). Each operator setting (friendly name, description, group, "
+                   "icon, sort priority, URLs, image update settings, URL check settings) is resolved by "
+                   "provenance: `ui_edit` beats a label beats a synthesized or automatic value; on a tie `ui_edit` "
+                   "keeps the old entry's value and anything else takes the new entry's. `choices` flips a field "
+                   "(`{field: new|old}`; names are the `key` values in the match's `fields`). The values the old "
+                   "entry loses are kept in the match's `snapshot`; there is no undo. One transaction; 409 when the "
+                   "match was already answered or the two entries no longer qualify (an entry deleted, the old "
+                   "one running and reporting again, the new one silent)."),
+    Op("POST", "/duplicates/{id}/dismiss", "write", "Dismiss a possible move", S.DuplicateDismissOut,
+       errors=(404, 409),
+       description="\"Not the same\": the pair is never offered again (a third entry is a new pair). Neither "
+                   "entry changes. 409 when the match was already answered."),
     Op("GET", "/settings/backup", "read", "Backup settings", S.BackupSettingsOut,
        description="The folder and the two daily jobs (`snapshot`, `export`), each value with its `origin`: "
                    "`env` (pinned by an environment variable, read-only), `ui` (saved in Settings), `file` "

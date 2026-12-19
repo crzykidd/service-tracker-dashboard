@@ -50,8 +50,9 @@ API_REVISION_HISTORY = (
      "friendly_name (create, patch, responses, ?q=) and display_name, sources (read-only) and "
      "reset on PATCH /entries/{id}, sources on checks and reset on PATCH /checks/{id}, "
      "display_name on the health summary and image-updates rows; possible moves and renames: GET "
-     "/duplicates, POST /duplicates/scan, GET and PUT /settings/duplicates (the threshold), feature "
-     "duplicates"),
+     "/duplicates (with the differing settings and a merge snapshot), POST /duplicates/scan, POST "
+     "/duplicates/{id}/merge, POST /duplicates/{id}/dismiss, GET and PUT /settings/duplicates (the "
+     "threshold), feature duplicates"),
 )
 
 # `streams` is advertised from 0.10.0 even though the endpoints land in a later

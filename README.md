@@ -418,12 +418,24 @@ entry and the old one goes quiet. STD notices: if the old entry has stopped (or 
 silent for `duplicate_stale_minutes`, default 30) and the new one shares real evidence with
 it (the same name and image, a shared hostname, a shared URL you or a label set, the same
 stack and image plus a near-identical name, ...), the pair is listed in Settings → Sources →
-**Duplicates** (an amber count on the nav) with the reasons and a side-by-side of what
-differs, and both entries' Edit pages show a notice. **This release only detects.** STD
-never merges, hides or changes either entry on its own, and the old entry keeps showing
-that it is down until you decide; merging and dismissing a match arrive in a later release.
-The same list is `GET /api/v1/duplicates`, with `POST /api/v1/duplicates/scan` and the
-MCP tools `list_duplicates` / `scan_duplicates`.
+**Duplicates** (an amber count on the nav) with the reasons and the settings that differ,
+and both entries' Edit pages show a notice. STD never merges, hides or changes either entry on
+its own, and the old entry keeps showing that it is down until you decide:
+
+- **Merge** keeps the **old** entry: its id, checks, check history, widget, and Home Assistant
+  device and MQTT topics stay, and it takes the new entry's host, name and Docker data. The new
+  entry is soft-deleted (Settings → Deleted). Each setting that differs (friendly name,
+  description, group, icon, sort priority, URLs, image update settings, URL check settings) is
+  kept by where it was set: a value you set in the UI beats a label, which beats an automatic
+  value; on a tie a UI value keeps the old entry's and anything else takes the new entry's. The
+  Duplicates page preselects each winner and lets you flip any field. The values the old entry
+  loses are kept on the match record. There is no undo.
+- **Not the same** keeps both entries and never offers that pair again (also on the Edit page).
+
+The same list is `GET /api/v1/duplicates`, with `POST /api/v1/duplicates/scan`,
+`POST /api/v1/duplicates/{id}/merge` (optional `choices` to flip fields),
+`POST /api/v1/duplicates/{id}/dismiss` and the MCP tools `list_duplicates`,
+`scan_duplicates`, `merge_duplicate` and `dismiss_duplicate`.
 
 #### Image update check
 
@@ -731,6 +743,8 @@ curl -s -H "Authorization: Bearer $KEY" "$STD/api/v1/whoami"
 | PUT | `/api/v1/settings/duplicates` | write | Change the duplicates threshold |
 | GET | `/api/v1/duplicates` | read | Possible moves and renames |
 | POST | `/api/v1/duplicates/scan` | write | Look for possible moves now |
+| POST | `/api/v1/duplicates/{id}/merge` | write | Merge a moved container into its old entry |
+| POST | `/api/v1/duplicates/{id}/dismiss` | write | Dismiss a possible move |
 | GET | `/api/v1/settings/backup` | read | Backup settings, with each value's origin |
 | PUT | `/api/v1/settings/backup` | write | Change the backup settings |
 | GET | `/api/v1/backups` | read | List backup files |

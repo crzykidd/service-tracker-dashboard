@@ -3,8 +3,8 @@ section 2; PRD 26.5).
 
 Two Docker entries that look like one container are a *pair* (N, O): N is the entry that reports now,
 O the entry that went quiet or stopped. This module finds pairs and stores the open ones in
-`entry_match`; it never merges, hides, or changes an entry (merge and dismiss are phase c2, and a
-suspected move never silences O's checks, Q3).
+`entry_match`; it never merges, hides, or changes an entry (the operator's merge or dismiss does that,
+in `entry_merge.py`, and a suspected move never silences O's checks, Q3).
 
 Layout:
 
@@ -309,17 +309,47 @@ def _stale_after_minutes():
     return models._stale_after_minutes()
 
 
+def _hostnames_by_entry(entry_ids=None):
+    query = db.session.query(ServiceExposure.service_entry_id, ServiceExposure.hostname).filter(
+        ServiceExposure.hostname.isnot(None))
+    if entry_ids is not None:
+        query = query.filter(ServiceExposure.service_entry_id.in_(list(entry_ids)))
+    hostnames = defaultdict(set)
+    for entry_id, hostname in query.all():
+        value = _lower(hostname)
+        if value:
+            hostnames[entry_id].add(value)
+    return hostnames
+
+
 def load_facts():
     """Facts of every active, unlocked Docker entry: two queries however many entries there are."""
     entries = (ServiceEntry.active()
                .filter(ServiceEntry.source == SOURCE_NOTIFIER, ServiceEntry.is_static.is_(False)).all())
-    hostnames = defaultdict(set)
-    for entry_id, hostname in (db.session.query(ServiceExposure.service_entry_id, ServiceExposure.hostname)
-                               .filter(ServiceExposure.hostname.isnot(None)).all()):
-        value = _lower(hostname)
-        if value:
-            hostnames[entry_id].add(value)
+    hostnames = _hostnames_by_entry()
     return [facts_from_entry(e, hostnames) for e in entries]
+
+
+def eligibility_error(match, now=None):
+    """Why an open match can no longer be merged, or None when it still holds: both entries active,
+    unlocked Docker entries, N still reporting (and not stopped), O still stopped or silent for the
+    threshold, and the evidence still strong enough. The same rules `refresh` applies; used by merge."""
+    now = now or datetime.now()
+    new, old = match.new_entry, match.old_entry
+    for entry in (new, old):
+        if entry.deleted_at is not None:
+            return f"'{entry.display_name}' has been deleted."
+        if entry.source != SOURCE_NOTIFIER or entry.is_static:
+            return f"'{entry.display_name}' is a manual or locked entry; only unlocked Docker entries can be merged."
+    hostnames = _hostnames_by_entry((new.id, old.id))
+    fn, fo = facts_from_entry(new, hostnames), facts_from_entry(old, hostnames)
+    if not can_be_new(fn, now, _stale_after_minutes()):
+        return f"'{new.display_name}' is no longer reporting, or reported that it stopped."
+    if not can_be_old(fo, now, threshold_minutes()):
+        return f"'{old.display_name}' is running and reporting again, so it did not move."
+    if evaluate_pair(fn, fo) is None:
+        return "The evidence that these two entries are the same container no longer holds."
+    return None
 
 
 # --- storage --------------------------------------------------------------------------------
@@ -475,33 +505,6 @@ def silent_minutes(entry, now=None):
     return max(0, int((now - entry.last_api_update).total_seconds() // 60))
 
 
-# Fields shown side by side on Settings -> Duplicates (only the ones that differ).
-COMPARE_FIELDS = (
-    ("Host", lambda e: e.host),
-    ("Container name", lambda e: e.container_name),
-    ("Friendly name", lambda e: e.friendly_name),
-    ("Docker status", lambda e: e.docker_status),
-    ("Stack", lambda e: e.stack_name),
-    ("Image", lambda e: e.image_ref),
-    ("Group", lambda e: e.group.group_name if e.group else None),
-    ("Internal URL", lambda e: e.internalurl),
-    ("External URL", lambda e: e.externalurl),
-    ("Description", lambda e: e.description),
-    ("Icon", lambda e: e.image_icon),
-    ("Sort priority", lambda e: e.sort_priority),
-)
-
-
-def comparison(match):
-    """`[(label, new value, old value)]` for the fields that differ between the two entries."""
-    rows = []
-    for label, getter in COMPARE_FIELDS:
-        a, b = getter(match.new_entry), getter(match.old_entry)
-        if a != b:
-            rows.append((label, "" if a is None else a, "" if b is None else b))
-    return rows
-
-
 def _iso(dt):
     return dt.replace(microsecond=0).isoformat() if dt else None
 
@@ -519,4 +522,5 @@ def match_out(match):
             "strength": STRONG if strong else MEDIUM if medium else WEAK,
             "reasons": list(match.reasons or []), "new": _side(match.new_entry),
             "old": _side(match.old_entry), "created_at": _iso(match.created_at),
-            "resolved_at": _iso(match.resolved_at), "resolved_by": match.resolved_by}
+            "resolved_at": _iso(match.resolved_at), "resolved_by": match.resolved_by,
+            "snapshot": match.snapshot}

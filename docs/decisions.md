@@ -5,6 +5,49 @@ workarounds — newest at top. One entry per decision.
 
 ---
 
+## 2026-12-19 — 0.15.0 phase c2 (merge and dismiss): calls made while building
+
+- **A new module `entry_merge.py`**, not more code in `duplicates.py`: detection (pure rules, storage, views) and the
+  operator's answer (a transaction that rewrites an entry) change for different reasons. `duplicates.py` gained only
+  `eligibility_error` (the same `can_be_new` / `can_be_old` / `evaluate_pair` as `refresh`, so merge refuses exactly
+  what a scan would drop) and `snapshot` in `match_out`; the unused c1 `comparison()` / `COMPARE_FIELDS` were replaced
+  by `entry_merge.plan()`.
+- **The winner's source travels with its value, including on a flip.** A flipped field takes the other side's value and
+  its `<field>_source` (design 5 rule 4); it is not promoted to `ui_edit`. A flip to a label value therefore stays
+  label-owned, and the next register may rewrite it, which is what "Reset after the merge" would do anyway.
+- **Every provenance field is resolved, not only the differing ones.** Equal values with different sources still
+  settle the source by the same rule, so a label on N hands ownership to the survivor. Only differing fields are
+  listed for flipping (UI and `fields` in the API); `choices` may name any field.
+- **URL check `enabled` and the probe settings are two separate fields per check** (`internal_check_enabled`,
+  `internal_check_settings`, ...), matching the two provenance columns (`enabled_source`, `settings_source`); the
+  probe settings (mode, interval, timeout, verify TLS, certificate days) move together, as they are written together.
+- **N's URL and Container checks are left on N** (soft-deleted, so the scheduler skips them) and go at purge, "dropped
+  with N"; only N's service checks are re-parented. O's Container check is reset (`last_ok`, `last_checked_at`,
+  `last_message`, failures) and a run is requested after the commit through `jobs.request_run` (in memory, no network).
+- **No outbound call and no purge job**: the MQTT / Home Assistant effect is the existing commit listener
+  (`deleted_at` and `host` are in `_ENTRY_ATTRS`); O keeps its id, so nothing needs `notify_purge`. A test asserts N's
+  topics are cleared and O republished with the new host on the publisher stub, and that nothing is sent inline.
+- **After a merge the survivor is re-evaluated like any entry** (`duplicates.refresh(only_entry_id=O)`): it now reports,
+  so it can be offered against a *different* stopped entry (a third host). Open matches naming N are deleted; the
+  merged pair is answered, so it is never offered again.
+- **Audit:** the management API writes one `ApiAudit` row (`object_type` `duplicate`) with `{field: [before, after]}`
+  for a merge and `{status: [open, dismissed]}` for a dismiss. The Settings UI is not audited (the codebase audits API
+  writes only); its record is `resolved_by` / `snapshot` on the match plus an INFO log line.
+- **Snapshot shape**: `{survivor_id, removed_id, choices, overwritten}`, where `overwritten` holds O's value of every
+  field the merge changed (group as its name). Observation fields included, so it can be large (`image_info`); there is
+  no undo, it is for manual repair.
+- **UI:** a merge lands on the survivor's Edit page (the new entry is deleted, the old Settings list is one click away);
+  a refusal flashes in Settings → Duplicates. "Not the same" is also on both Edit-page notices; the merge form lives
+  only on the Settings page, where the comparison is.
+- **Existing tests changed unavoidably** (read-only assertions that this phase legitimately overturns):
+  `tests/test_duplicates.py` (`test_settings_lists_the_match_and_shows_the_badge` and `test_notices_on_both_edit_pages`
+  asserted no Merge / Not the same controls) and the MCP tool sets and call table in `tests/test_mcp_server.py`.
+- **FUTURE.md:** removed "Service identity and duplicate detection" and "Register overwrites some operator edits"
+  (both shipped in 0.15.0); added "Dashboard marker for possible moves" (Q9). The "intentionally replicated" flag
+  idea stayed rejected as YAGNI and went with the removed section.
+
+---
+
 ## 2026-12-19 — 0.15.0 phase c1 (move detection): calls made while building
 
 - **N must be fresh and not reported-stopped (the design only says "fresh").** Two fresh stopped entries would

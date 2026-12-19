@@ -49,6 +49,7 @@ WRITE_TOOLS = {
     "unblock_stream_key", "answer_link_offer", "link_entry_to_stream_item",
     "apply_stream_default_checks", "unlink_entry", "run_backup", "import_plan", "import_apply",
     "run_image_update_check", "scan_duplicates", "set_duplicates_settings",
+    "merge_duplicate", "dismiss_duplicate",
 }
 
 # tool name -> (arguments, expected method, expected path, expected query, expected body)
@@ -74,6 +75,9 @@ CALLS = {
                         {"status": "all", "limit": "200", "offset": "0"}, None),
     "get_duplicates_settings": ({}, "GET", "/api/v1/settings/duplicates", {}, None),
     "scan_duplicates": ({}, "POST", "/api/v1/duplicates/scan", {}, None),
+    "merge_duplicate": ({"duplicate_id": 3, "choices": {"group": "new"}}, "POST", "/api/v1/duplicates/3/merge",
+                        {}, {"choices": {"group": "new"}}),
+    "dismiss_duplicate": ({"duplicate_id": 3}, "POST", "/api/v1/duplicates/3/dismiss", {}, None),
     "set_duplicates_settings": ({"stale_minutes": 45}, "PUT", "/api/v1/settings/duplicates", {},
                                 {"stale_minutes": 45}),
     "export_config": ({}, "GET", "/api/v1/export", {"format": "json"}, None),

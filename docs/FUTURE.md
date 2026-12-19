@@ -205,123 +205,29 @@ overrides. Whichever comes first.
 
 ---
 
-## Service identity and duplicate detection
+## Dashboard marker for possible moves
 
-**Parked:** 2026-05-16, during v0.6.1 wrap-up. Design ongoing in
-conversation; full design captured here for posterity.
-
-**Design for 0.14.0:** [`docs/design/2026-11-22-moves-and-label-settings.md`](design/2026-11-22-moves-and-label-settings.md)
-(awaiting operator approval; this entry stays until it ships).
+**Parked:** 2026-12-19, with 0.15.0 phase c2 (design `docs/design/2026-11-22-moves-and-label-settings.md`
+§2.5 and decision Q9).
 
 ### Context
 
-When a service moves between hosts, or gets renamed, today's
-`(host, container_name)` match key produces a duplicate row: the
-old deployment goes stale, the new one starts fresh and empty.
-Operator-curated state (group, sort_priority, widget config, manual
-URL overrides) lives on the stale row and has to be manually
-migrated or re-entered.
-
-Widget detach-on-delete (proposed at the time of parking as a v0.6.3
-feature) would have reduced the *cost* of mishandled moves by
-preserving widget config when the stale row is deleted. It did not
-ship — v0.6.5 introduced a universal delete popover but the delete
-itself is still a hard delete that drops the widget row along with
-everything else. Either way, detach would only reduce the *cost* of a
-mishandled move, not the *frequency* — the operator still needs to
-notice the duplicate exists.
+0.15.0 detects a container that moved host or was renamed and offers a merge in Settings → Duplicates. The
+only surfaces are the notice on both Edit pages and the amber count on the Settings nav. The operator chose
+(Q9) not to mark entries on the three dashboard views, so a pair the operator never opens stays unseen unless
+the badge is noticed.
 
 ### Sketched shape
 
-A **Duplicates** surface in Settings that lists candidate pairs of
-service entries STD thinks might be the same logical service.
-Computed on-demand when the operator opens the tab — no schema
-changes, no continuous background job.
-
-Candidate criteria — a pair `(row_A, row_B)` is a candidate if
-**one row is fresh** (last_api_update within 2h) **and one is
-stale** (older than 2h or null), AND any of:
-
-- Same primary exposure hostname.
-- Same `image_name` AND same normalized `container_name`
-  (lowercased, hyphens/underscores stripped — catches
-  `homeassistant` ↔ `home-assistant`).
-- Same `image_name` AND same `stack_name` on different hosts.
-- Same explicit URL (`internalurl` or `externalurl`) where source
-  is `ui_edit` or `explicit_label`.
-
-Static entries (`is_static = true`) excluded from both sides.
-
-**Resolution UI:** side-by-side comparison of the two rows. Three
-actions:
-
-- **Merge B → A** (where A is the fresh row): transfer
-  operator-curated fields from B to A where A's value is null,
-  delete B. Specifically: `group_id`, `sort_priority`,
-  `widget_id`, `image_icon` (if A's was auto-fetched and B's was
-  override), URLs where B's source is `ui_edit` and A's is
-  `synthesized`.
-- **These aren't the same** — record the dismissal in a new
-  `duplicate_dismissal` table so the pair stops being surfaced.
-- **Cancel** — close, decide later.
-
-**No auto-merge, ever.** Confidence high enough to bypass operator
-confirmation doesn't exist for this kind of operation. Cost of a
-wrong merge is exactly the data loss the feature is trying to
-prevent.
-
-**Surfacing:** Settings → Duplicates tab. No top-of-dashboard
-banner, no popup. Optionally a count badge on the Settings nav if
-discoverability proves a problem — but start without it.
-
-### Active-active false positive
-
-If the operator runs a service on two hosts (active-active) and one
-side fails (becomes stale), the heuristic will flag the pair as a
-candidate. This is technically a false positive but operationally
-useful — the operator wants to know one side died anyway. Cost is
-a "These aren't the same" click to dismiss, which is cheap.
-
-An explicit "intentionally replicated" mark on a row to suppress
-duplicate suggestions even when one side goes stale was considered
-and rejected as YAGNI until the false-positive volume actually
-proves annoying.
+A small marker on the tile, compact row and list row of an entry that has an open match ("may have moved to
+docker02"), linking to Settings → Duplicates. It must come from **one** query of the open-match entry ids per
+page render (`duplicates` already has the open-match join; select the two id columns), never one query per
+row: the three views have a query-count guard (the c1 tests) that must keep passing for 10 versus 50 entries.
 
 ### Why parked
 
-Not yet scheduled. The original parking notes sketched a four-step
-sequence (v0.6.1 extraction → v0.6.2 edit drawer → v0.6.3 staleness-
-plus-widget-detach → v0.7.0 duplicate detection) that did not pan
-out — v0.6.2 became a hotfix, v0.6.3 shipped the changelog-popup
-foundations instead, and v0.6.4–v0.6.6 were the mobile / edit-polish
-/ widget-drawer arc (see PRD §10).
-
-**Update 2026-11-15:** both prerequisites are now planned for v0.6.9 —
-unified staleness with a single `stale_after_minutes` threshold (PRD
-§12.7) and widget detach on hard delete (PRD §12.6), alongside
-soft-delete (PRD §12.5, formerly parked here). Once those ship, this
-entry is unblocked. Note two interactions for whoever picks it up:
-soft-deleted rows must be excluded from both sides of a candidate
-pair, and the single threshold here should be the §12.7 setting
-(default 5 min — far tighter than the 2h sketched above; decide then
-whether duplicates need their own, looser threshold).
-
-The more ambitious service identity concept (computed column on
-every row, `group_by` axis treatment, move-aware API) remains
-explicitly out of scope until manual duplicate resolution exists
-and proves insufficient.
-
-### Open questions for when picked up
-
-- Single stale threshold (used for Docker pill yellow, row clock
-  icon, AND duplicate eligibility) vs. per-purpose thresholds.
-  Lean toward single threshold.
-- Cached badge count on Settings nav vs. no badge. Start without;
-  add if operator forgets to check.
-- Move-aware API endpoint (`/api/v1/move`) for orchestrator-driven
-  moves (Ansible, Dockhand) to pre-declare an intended migration.
-  Deferred even past v0.7.0; gated on the move workflow actually
-  existing.
+Q9: notices and the badge were enough for 0.15.0, and the old entry's red Container check already draws the
+eye on the dashboard. Revisit if operators report missed matches.
 
 ---
 
@@ -369,57 +275,6 @@ history and filters.
   stop being read in 0.7.0 but are kept so a rollback to 0.6.9 still
   works. Drop them in a later release's migration, and stop exporting
   them in backups at the same time.
-
----
-
-## Register overwrites some operator edits
-
-**Design for 0.14.0:** [`docs/design/2026-11-22-moves-and-label-settings.md`](design/2026-11-22-moves-and-label-settings.md)
-§3 (per-field provenance; awaiting operator approval; this entry stays until it ships).
-
-Parked 2026-11-16, during v0.9.0. The operator asked whether a register
-zeroes out manually configured items. It doesn't. `upsert_service` in
-`routes_api.py` only writes the fields the payload carries, and
-ui_edit URLs, group/priority under `user_wins`, description, service
-checks and check settings are all safe. Two fields are still clobbered,
-though.
-
-### Context
-
-- **Icon.** `resolve_image_metadata` derives an icon from the image name
-  on every register, e.g. `traefik.svg`. When one exists,
-  `entry.image_icon` is overwritten, so a custom icon picked or uploaded
-  on Edit is replaced at the next register. Today the only protection is
-  locking the entry.
-- **URL-check toggles.** When the payload carries
-  `internal_health_check_enabled` / `external_health_check_enabled`, it
-  sets `enabled` on the URL check row. A check the operator turned off in
-  the UI can therefore be turned back on.
-- **Minor: deliberately ungrouped.** Under `user_wins`, a NULL `group_id`
-  counts as "unset", so the notifier's group is applied again after the
-  operator clears the group.
-
-These findings come from reading the code; no test reproduces them yet.
-
-### Sketched shape
-
-Mirror URL provenance: record when the UI set the value, and have the
-register skip it.
-
-- `image_icon_source`: `ui_edit`, or NULL for auto. The register writes
-  the icon only when the source isn't `ui_edit`.
-- A per-check `enabled_source` (or a `user_set` flag) on the URL-check
-  rows, so a register toggle doesn't override a UI toggle.
-- Optionally an "explicitly ungrouped" marker, so `user_wins` respects a
-  cleared group.
-- The notifier's values are still recorded, as with the
-  `notifier_reported_*` columns.
-- Start with tests that reproduce each clobber.
-
-### Why parked
-
-The operator chose to ship v0.9.0 without it ("leave it as is for now").
-Locking the entry is the workaround.
 
 ---
 

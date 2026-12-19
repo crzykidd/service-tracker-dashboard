@@ -296,6 +296,13 @@ class DuplicatesSettingsPut(_Request):
     stale_minutes: int | None = None    # 5 to 1440; required
 
 
+class DuplicateMergeRequest(_Request):
+    """Merge a possible move. `choices` flips fields away from the provenance default: a field name
+    (see `fields` of the match) to `new` or `old`. Omitted fields use the default."""
+
+    choices: dict[str, str] | None = None
+
+
 class BackupJobPut(_Request):
     """One daily backup job. Omitted fields keep their value."""
 
@@ -978,6 +985,16 @@ class DuplicateSideOut(TypedDict):
     last_api_update: str | None      # server-local time
 
 
+class DuplicateFieldOut(TypedDict):
+    key: str                         # the name to use in `choices`
+    label: str
+    new: Any                         # the value on the new entry
+    old: Any                         # the value on the old entry
+    new_source: str | None           # ui_edit | explicit_label | synthesized | null (auto)
+    old_source: str | None
+    default: str                     # new | old: the side a merge keeps without a choice
+
+
 class DuplicateOut(TypedDict):
     id: int
     kind: str                        # move | rename
@@ -989,6 +1006,23 @@ class DuplicateOut(TypedDict):
     created_at: str | None
     resolved_at: str | None
     resolved_by: str | None
+    snapshot: dict[str, Any] | None  # merged matches: survivor_id, removed_id, choices, overwritten (the old entry's values)
+    fields: list[DuplicateFieldOut]  # open matches: the settings that differ and which side wins; [] otherwise
+
+
+class DuplicateMergeOut(TypedDict):
+    ok: bool
+    id: int                          # the match
+    status: str                      # merged
+    survivor_id: int                 # the old entry, which keeps its id, checks, history and widget
+    removed_id: int                  # the new entry, now soft-deleted
+    changes: dict[str, list[Any]]    # field -> [before, after] on the survivor
+
+
+class DuplicateDismissOut(TypedDict):
+    ok: bool
+    id: int
+    status: str                      # dismissed
 
 
 class DuplicateScanOut(TypedDict):

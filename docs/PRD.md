@@ -134,6 +134,7 @@
 | 0.124   | 2026-12-19 | 0.15.0 phase a3 (`fname-01`), on `dev`, unreleased: friendly name. New §5.16 (migration `a9c3e5b7d142`: `service_entry.friendly_name` and `friendly_name_source`), §26.3 (the field, its display sites and surfaces), and short notes in §8.7 (the field is a provenance field), §14.3 (`friendly_name`, `display_name`, `?q=`, `reset`), §14.7 (MCP), §15.5 (the host label compares display names), §17.3 (`name` / `entry_name` carry the display name, additive `container_name`), §17.4 (HA device name) and §20.2 (export and import). The register field and label (`dockernotifier.std.friendly_name`) are phase b. |
 | 0.125   | 2026-12-19 | 0.15.0 phase b (`labels-01`), on `dev`, unreleased: API revision 10, the register fields from labels. §18.1 revision 10 row (the label fields, null clearing, and the a2/a3 management API additions `sources`, `reset`, `friendly_name`, `display_name`), §22.1 and §22.2 (item 6 corrected, items 7 and 8 added: the per-field feature flags and notifier 0.10.0), new §26.4. Register contract: optional `description`, `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`, `url_checks`, `attributes`; explicit `null` clears a label-owned value; features `description`, `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`, `url_checks`, `attributes`, `label_clear`. No schema change. |
 | 0.126   | 2026-12-19 | 0.15.0 phase c1 (`moves-01`), on `dev`, unreleased: possible-move detection, detection only. New §5.17 (migration `b3e8c1a5d974`: the `entry_match` table), new §26.5 (the rules, the register-time hook, Settings → Duplicates, the Edit notices, the management API), §3.1 module layout (`duplicates.py`), §4 (the `duplicate_stale_minutes` setting), §18.1 revision 10 row extended (`GET /duplicates`, `POST /duplicates/scan`, `GET` / `PUT /settings/duplicates`, feature `duplicates`), §19.1 (fifteen sections, `duplicates` under Sources, nav badge), §26 intro. New `/api/v1` routes, MCP tools (`list_duplicates`, `get_duplicates_settings`, `scan_duplicates`, `set_duplicates_settings`); no register wire-contract change. Merge and dismiss are phase c2. |
+| 0.127   | 2026-12-19 | 0.15.0 phase c2 (`moves-02`), on `dev`, unreleased: merge and dismiss for possible moves; the last phase before release. §26.5 rewritten (merge keeps the old entry's id, the field table, per-field provenance with flips, the snapshot, the eligibility refusal, MQTT / Home Assistant effects, audit; dismiss), §5.17 (`resolved_by` and `snapshot` are now written), §3.1 module layout (`entry_merge.py`), §17.3 note (a merge is announced by the commit listener, nothing is published inline), §18.1 revision 10 row extended (`POST /duplicates/{id}/merge`, `POST /duplicates/{id}/dismiss`, `fields` and `snapshot` on `GET /duplicates`), §26 intro. New `/api/v1` routes, MCP tools `merge_duplicate` and `dismiss_duplicate`; no schema change, no register wire-contract change. |
 
 ---
 
@@ -339,7 +340,10 @@ ports.py            ← pure: container ports in use across hosts and their conf
                       `summarize`, `filter_rows`; shared by the `/ports` page and `GET /api/v1/ports`
 duplicates.py       ← possible moves and renames (§26.5): pure rules (`Facts`, `evaluate_pair`, `find_pairs`),
                       the `duplicate_stale_minutes` setting, `refresh` / `scan_locked` / `on_register` over the
-                      `entry_match` table, and the read helpers the Settings page, the Edit notices and the API use
+                      `entry_match` table, `eligibility_error`, and the read helpers the Settings page, the Edit
+                      notices and the API use
+entry_merge.py      ← the operator's answer to a possible move (§26.5): `merge` (the old entry survives; per-field
+                      provenance with flips; one transaction under `_UPSERT_LOCK`, no network), `dismiss`, `plan`
 image_repo.py       ← image repository link: pure `image_repo_url()` derivation (Docker Hub, GHCR, Quay,
                       lscr.io; None for anything else; reads `image_ref`) + the `image_repo_url` override rule
 view_helpers.py     ← grouping/sorting for dashboard views
@@ -674,7 +678,7 @@ Table `entry_match`: a possible move or rename between two Docker entries (§26.
 and `old_entry_id` (foreign keys to `service_entry.id`, `ON DELETE CASCADE`, **each indexed in the same
 migration**, plus a unique index on the pair); `kind` (`move` / `rename`); `reasons` (JSON, the evidence
 list); `status` (`open` / `merged` / `dismissed`, default `open`); `created_at`; `resolved_at`,
-`resolved_by` and `snapshot` (JSON), which stay empty until phase c2 resolves a match. No backfill (new
+`resolved_by` (the username or API key name) and `snapshot` (JSON), which a merge or a dismissal fills. No backfill (new
 table). The ORM relationships `ServiceEntry.matches_as_new` / `matches_as_old` delete a match with its entry.
 
 ---
@@ -2851,6 +2855,9 @@ Retained messages only (except `<base>/test`), QoS from the channel config.
 `<base>` is the channel's base topic (default `std`). Topics use database ids,
 so a rename never moves a topic. Payloads are compact JSON; timestamps are
 UTC ISO 8601 (`2026-11-16T21:25:12Z`).
+A merge of a moved container (§26.5) publishes nothing itself: it keeps the surviving entry's id, so its topics
+and HA device stay, and the commit listener's sync clears the soft-deleted entry's topics and republishes the
+survivor with its new `host`.
 
 | Topic | Payload |
 |-------|---------|
@@ -3165,7 +3172,7 @@ server supports and log it.
 | 7 | 0.13.1 | `GET /ports` rows: `ports_unknown` and `port_source`; `container_port`, `host_port` and `protocol` may be null when `ports_unknown` (§25) |
 | 8 | 0.13.4 | `GET` / `PUT /settings/image-updates`: read-only `dockerhub` `{configured, username, source}`, the optional Docker Hub login for the image check (§24.6, §24.7); the token is never returned and cannot be set over the API |
 | 9 | 0.14.0 | Register: optional `docker_health` (`starting`, `healthy`, `unhealthy`, `none`; absent = not reported) on the payload, feature `docker_health`; `docker_health` (read-only) in the entry detail `notifier` block; `use_docker_health` on checks (`PATCH /checks/<id>` for the container check, check responses, export `checks`). The Container check fails on `unhealthy` unless the switch is off (§13.8) |
-| 10 | 0.15.0 | Register: optional `description`, `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`, `url_checks` (nested `internal` / `external` probe settings, `extra="forbid"`) and `attributes` (§22, §26.4), one feature flag per key named after it; an explicit `null` clears a value a label set, and feature `label_clear` extends that to `internalurl`, `externalurl`, `image_icon`, `group_name`, `sort_priority` and the two health toggles. Entries: `friendly_name` (create, patch, responses, `?q=`) and `display_name`, read-only `sources` and `reset` on `PATCH /entries/<id>`, `sources` on checks and `reset` on `PATCH /checks/<id>` (§14.3, §26.2, §26.3); `display_name` on the health summary `failing` rows and the image-updates rows. Possible moves (§26.5): `GET /duplicates` (open matches, `?status=`), `POST /duplicates/scan`, `GET` / `PUT /settings/duplicates` (the threshold), feature `duplicates`. All additive. |
+| 10 | 0.15.0 | Register: optional `description`, `friendly_name`, `image_update_policy`, `image_update_scope`, `image_tag_pattern`, `image_repo_url`, `url_checks` (nested `internal` / `external` probe settings, `extra="forbid"`) and `attributes` (§22, §26.4), one feature flag per key named after it; an explicit `null` clears a value a label set, and feature `label_clear` extends that to `internalurl`, `externalurl`, `image_icon`, `group_name`, `sort_priority` and the two health toggles. Entries: `friendly_name` (create, patch, responses, `?q=`) and `display_name`, read-only `sources` and `reset` on `PATCH /entries/<id>`, `sources` on checks and `reset` on `PATCH /checks/<id>` (§14.3, §26.2, §26.3); `display_name` on the health summary `failing` rows and the image-updates rows. Possible moves (§26.5): `GET /duplicates` (matches, `?status=`; `fields` on open ones, `snapshot` on merged ones), `POST /duplicates/scan`, `POST /duplicates/<id>/merge`, `POST /duplicates/<id>/dismiss`, `GET` / `PUT /settings/duplicates` (the threshold), feature `duplicates`. All additive. |
 
 ### 18.2 HA "Since" sensor and nightly database snapshot [`inv-02-ha-since-and-db-snapshot`] — Delivered
 
@@ -4490,8 +4497,7 @@ containers (both in `docs/FUTURE.md`); the real listening ports of host-network 
 ## 26. v0.15.0 — Provenance, moves and label settings (In progress)
 
 Design: `docs/design/2026-11-22-moves-and-label-settings.md` (approved 2026-12-17). Phases a1, a2,
-a3, b (delivered, §26.4), c1 (delivered, §26.5), c2; the release is 0.15.0 at API revision 10. This section grows as the phases land;
-only the delivered ones are described here.
+a3, b (delivered, §26.4), c1 and c2 (delivered, §26.5); all phases are on `dev`, the release is 0.15.0 at API revision 10.
 
 ### 26.1 Provenance core (phase a1, delivered on `dev`)
 
@@ -4613,13 +4619,14 @@ provenance came with a1 and a3.
 6. **Notifier.** Notifier 0.10.0 will map the labels and send each key only when its flag is advertised
    (§22.2 item 8).
 
-### 26.5 Possible moves, detection only (phase c1, delivered on `dev`)
+### 26.5 Possible moves, merge and dismiss (phases c1 and c2, delivered on `dev`)
 
 Design §2. STD offers a *pair* (N, O) when two Docker entries look like one container: **N** is the entry
 reporting now (a new host, or a new name), **O** the entry that stopped or went quiet. This phase finds and
-lists pairs; it never merges, hides or changes an entry, and an open match does not touch O's checks, status
-or Home Assistant state (the operator wants to see O as down until they decide). Merge and dismiss are
-phase c2. The dashboard views show nothing (Q9): the Edit notices and the Settings badge are the surfaces.
+lists pairs; detection never merges, hides or changes an entry, and an open match does not touch O's checks,
+status or Home Assistant state (the operator wants to see O as down until they decide). The operator answers
+with **merge** or **dismiss** (items 8 and 9). The dashboard views show nothing (Q9, parked in `docs/FUTURE.md`):
+the Edit notices and the Settings badge are the surfaces.
 
 1. **Eligibility.** Both entries are active Docker entries (`source` notifier, not locked, not deleted) with
    different `(host, container_name)`. **N** is fresh (`last_api_update` within `stale_after_minutes`) and has
@@ -4644,14 +4651,56 @@ phase c2. The dashboard views show nothing (Q9): the Edit notices and the Settin
    whose O came back. (c) On demand: every render of the Settings page rescans, as do `Scan now` and
    `POST /api/v1/duplicates/scan`. No background job. The scan is O(n): O is indexed by evidence key, so only
    entries that share something are compared. A detection error is logged and never fails a register.
-5. **Dismissed and merged pairs** (written by c2) are never offered again, in either orientation; an open match
+5. **Dismissed and merged pairs** are never offered again, in either orientation; an open match
    whose eligibility no longer holds, or whose entry was deleted, is dropped at the next scan or register.
 6. **Surfaces.** Settings → Duplicates (Sources group): the threshold field with its origin and Reset, the open
-   matches with their reasons and a side-by-side table of the fields that differ, `Scan now`, and a Resolved
-   history. An amber count badge on the Settings nav is one `COUNT` query. The Edit page of both entries shows
-   a notice ("Looks like X on host (exited, last report ...): reasons"; the old entry's page says it may have
-   moved to Y), with a link to the Settings section and no buttons. The three dashboard views are unchanged.
-7. **Management API and MCP** (API revision 10, feature `duplicates`): `GET /duplicates` (open matches with both
-   sides and the reasons, `?status=open|dismissed|merged|all`), `POST /duplicates/scan` (write; returns the
-   counts), `GET` / `PUT /settings/duplicates` (`{stale_minutes, origin}`). MCP: `list_duplicates`,
-   `get_duplicates_settings`, `scan_duplicates`, `set_duplicates_settings`. No MQTT topic.
+   matches with their reasons, a comparison of the settings that differ with a **Keep new / Keep old** choice per
+   field (the provenance winner preselected, with a note when a UI edit beats a label), **Merge** and
+   **Not the same** buttons, `Scan now`, and a Resolved history. An amber count badge on the Settings nav is one
+   `COUNT` query. The Edit page of both entries shows a notice ("Looks like X on host (exited, last report ...):
+   reasons"; the old entry's page says it may have moved to Y) with a link to the Settings section and a
+   **Not the same** button. The three dashboard views are unchanged.
+7. **Management API and MCP** (API revision 10, feature `duplicates`): `GET /duplicates` (matches with both
+   sides and the reasons, `?status=open|dismissed|merged|all`; an open match also lists `fields`, the settings
+   that differ with each side's value and source and the side a merge keeps by default; a merged one carries its
+   `snapshot`), `POST /duplicates/scan` (write; returns the counts), `GET` / `PUT /settings/duplicates`
+   (`{stale_minutes, origin}`), `POST /duplicates/{id}/merge` (optional `choices`), `POST /duplicates/{id}/dismiss`.
+   MCP: `list_duplicates`, `get_duplicates_settings`, `scan_duplicates`, `set_duplicates_settings`,
+   `merge_duplicate`, `dismiss_duplicate`. No MQTT topic.
+8. **Merge** (phase c2; design §2.7, §5; decided Q1, Q2, Q11). **The old entry O survives** with its id, so its
+   Home Assistant device and entity ids, MQTT topics, check ids and history and widget do not change; the new
+   entry N is soft-deleted (it stays in Settings → Deleted until the purge, a restore is refused by the clash
+   check, and a register for its key goes to O because register prefers the active row). One transaction under
+   `routes_api._UPSERT_LOCK`, database only. A merge is refused with 409 when the match was already answered or
+   `duplicates.eligibility_error` finds that it no longer holds (an entry deleted or locked, N no longer
+   reporting or stopped, O running and reporting again, the evidence gone). What changes on O:
+   - **Key and observation**: `host`, `container_name`, `container_id`, `docker_status`, `docker_health`,
+     `started_at`, `stack_name`, `image_registry` / `_owner` / `_name` / `_tag` / `_ref`, `image_running_digest`,
+     `image_info`, `networks`, `exposed_ports`, `published_ports`, `last_api_update`, `last_updated`,
+     `notifier_reported_*` and `attributes` become N's (a rename rewrites only the name, the host is equal).
+   - **Settings by provenance** (the fields of `RESET_FIELDS` plus the URLs and, per URL check, `enabled` and
+     the probe settings): the higher source wins (`ui_edit` > `explicit_label` > `synthesized` > NULL); a tie on
+     `ui_edit` keeps O's value, any other tie takes N's; the winner's value and its `<field>_source` move
+     together, so a label on N never beats a UI value on O. The operator can flip any field (`choices`:
+     `{field: new|old}`; a flipped field takes the other side's value and source).
+   - **Exposures** are N's rows re-parented to O (O's deleted), then the synthesizer refills the URLs that are
+     not `ui_edit` / `explicit_label`.
+   - **Image update state** is recomputed from N's image reference (`image_update.recompute_entry`, no network);
+     a new, never-checked reference nudges the check afterwards.
+   - **Others**: `ha_publish` is OR'ed; O's widget stays (N's only if O has none); N's service checks are
+     re-parented to O; O's check rows keep their ids and history and the Container check is reset (`last_ok`
+     NULL) and asked to run; N's URL and Container checks go with N.
+   - Open matches naming N are deleted; those naming O are re-evaluated (`duplicates.refresh`), so the survivor,
+     now reporting, may be offered against another stopped entry.
+   - **The match** becomes `merged` with `resolved_at`, `resolved_by` and the `snapshot`
+     (`{survivor_id, removed_id, choices, overwritten}`, `overwritten` holding O's value of every field the
+     merge changed). **There is no undo**; the snapshot is for manual repair.
+   - **MQTT / Home Assistant**: nothing is published inline. The commit changes N's `deleted_at` and O's `host`
+     (both in `notify_state._ENTRY_ATTRS`), so the commit listener asks the publisher thread for a sync, which
+     clears N's state, check topics and discovery configs and republishes O's with the new host.
+   - **Audit**: the management API route writes one `ApiAudit` row (`object_type` `duplicate`) listing
+     `{field: [before, after]}`; the Settings UI is not audited (like every UI write): the `entry_match` row and
+     an INFO log line are its record.
+9. **Dismiss** ("Not the same", Settings and both Edit pages; `POST /duplicates/{id}/dismiss`, audited): the
+   match becomes `dismissed` with `resolved_at` / `resolved_by`; neither entry changes; the pair is never offered
+   again in either orientation; a third entry is a new pair. 409 when already answered.

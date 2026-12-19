@@ -1,6 +1,6 @@
-{# Settings -> Duplicates (PRD 26.5, design 2.5). Read-only in this release: STD lists Docker entries that look
-   like one container after a move or a rename. Nothing is merged, hidden or changed; the old entry keeps
-   reporting its real state. Server-rendered from stored matches (the page rescans first). #}
+{# Settings -> Duplicates (PRD 26.5, design 2.5, 2.7). STD lists Docker entries that look like one container after
+   a move or a rename; the operator merges (the old entry survives and takes the new one's Docker data) or dismisses
+   ("not the same"). Nothing happens until then. Server-rendered from stored matches (the page rescans first). #}
 {% from "partials/settings/_macros.html" import section_header, flash_slot, card_row, empty_state, save_bar with context %}
 {% set dt = duplicate_threshold %}
 {% set _origin_text = {'ui': 'set in the UI', 'file': 'from settings.yml', 'default': 'default'} %}
@@ -13,7 +13,9 @@
     </p>
     <p>
       STD never merges on its own and never changes the old entry: its checks and Home Assistant state keep showing that
-      it is down until you decide. Merging and dismissing a match arrive in a later release; this page only shows them.
+      it is down until you decide. <strong>Merge</strong> keeps the old entry (its id, checks, history, widget and Home
+      Assistant device), points it at the new host and name, and moves the new entry to Settings &rarr; Deleted.
+      <strong>Not the same</strong> keeps both and never offers that pair again.
     </p>
   {% endcall %}
   {{ flash_slot('duplicates') }}
@@ -67,14 +69,34 @@
           <ul class="settings-card-second" data-match-reasons>
             {% for r in m.reasons %}<li data-strength="{{ r.strength }}">{{ r.text }}{% if r.strength == 'weak' %} (shown only){% endif %}</li>{% endfor %}
           </ul>
-          {% if row.compare %}
-          <table class="settings-card-second text-xs mt-2" data-match-compare>
-            <thead><tr><th class="text-left pr-4">Field</th><th class="text-left pr-4">New ({{ m.new_entry.host or 'no host' }})</th><th class="text-left">Old ({{ m.old_entry.host or 'no host' }})</th></tr></thead>
-            <tbody>
-              {% for label, a, b in row.compare %}<tr><td class="pr-4">{{ label }}</td><td class="pr-4">{{ a }}</td><td>{{ b }}</td></tr>{% endfor %}
-            </tbody>
-          </table>
-          {% endif %}
+          <form method="POST" action="{{ url_for('dashboard.merge_duplicate', match_id=m.id) }}" id="merge-{{ m.id }}" class="mt-2" data-merge-form>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if row.compare %}
+            <p class="settings-hint text-xs text-gray-400 mb-1">Host, name, status, image and the other Docker facts come from the new entry. Where the two entries differ, choose which value the merged entry keeps; the preselected one wins by where it was set (a UI edit beats a label).</p>
+            <table class="settings-card-second text-xs mt-1" data-match-compare>
+              <thead><tr><th class="text-left pr-4">Field</th><th class="text-left pr-4">Keep new ({{ m.new_entry.host or 'no host' }})</th><th class="text-left">Keep old ({{ m.old_entry.host or 'no host' }})</th></tr></thead>
+              <tbody>
+                {% for r in row.compare %}
+                <tr data-field="{{ r.key }}">
+                  <td class="pr-4">{{ r.label }}</td>
+                  <td class="pr-4"><label><input type="radio" name="choice_{{ r.key }}" value="new"{% if r.default == 'new' %} checked{% endif %}> {{ r.new_text or '(empty)' }}{% if r.new_source %} <span class="settings-hint-inline">{{ 'set in the UI' if r.new_source == 'ui_edit' else 'from label' if r.new_source == 'explicit_label' else r.new_source }}</span>{% endif %}</label></td>
+                  <td><label><input type="radio" name="choice_{{ r.key }}" value="old"{% if r.default == 'old' %} checked{% endif %}> {{ r.old_text or '(empty)' }}{% if r.old_source %} <span class="settings-hint-inline">{{ 'set in the UI' if r.old_source == 'ui_edit' else 'from label' if r.old_source == 'explicit_label' else r.old_source }}</span>{% endif %}</label></td>
+                </tr>
+                {% if r.note %}<tr><td></td><td colspan="2" class="settings-hint text-xs text-gray-400">{{ r.note }}</td></tr>{% endif %}
+                {% endfor %}
+              </tbody>
+            </table>
+            {% else %}
+            <p class="settings-hint text-xs text-gray-400" data-match-compare>The two entries have the same settings; only the Docker data differs.</p>
+            {% endif %}
+            <div class="flex gap-2 mt-2">
+              <button type="submit" class="btn-primary btn-sm" data-merge-button>Merge into {{ m.old_entry.display_name }}</button>
+              <button type="submit" form="dismiss-{{ m.id }}" class="btn-secondary btn-sm">Not the same</button>
+            </div>
+          </form>
+          <form method="POST" action="{{ url_for('dashboard.dismiss_duplicate', match_id=m.id) }}" id="dismiss-{{ m.id }}" class="hidden">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          </form>
         {% endif %}
       {% endcall %}
       {% endfor %}

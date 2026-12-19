@@ -1,4 +1,4 @@
-# Start a new session: STD 0.15.0 in progress; phases a1-a3 done, next is phase b
+# Start a new session: STD 0.15.0 built (phases a1-c2 on dev), next is release prep
 
 Say "read prompts/startnewsession.md and start".
 
@@ -17,16 +17,20 @@ Say "read prompts/startnewsession.md and start".
   | a1 `prov-01` | `7b91af8` | per-field provenance core (`provenance.py`, migration `d2a7f5c9e641`); icon/toggle clobbers fixed; `notifier_wins` deprecated |
   | a2 `prov-02` | `0d7d1a0` | Edit-page badges + Reset, API `sources`/`reset`, export/import rules |
   | a3 `fname-01` | `git log -1 --grep "friendly name for entries"` | friendly name: migration `a9c3e5b7d142`, UI, API, MCP, display/sort/search, HA/MQTT, export/import |
-  | **b `labels-01`** | **next** | API revision 10 register fields from labels (incl. `friendly_name`), one feature flag per field + `label_clear`, `API_REVISION = 10` |
-  | c1 `moves-01` | | move/rename detection, `duplicate_stale_minutes` (default 30), Settings → Duplicates |
-  | c2 `moves-02` | | merge + dismiss; removes the FUTURE.md sections it ships |
+  | b `labels-01` | `5213ab0` | API revision 10 register fields from labels (incl. `friendly_name`), one feature flag per field + `label_clear`, `API_REVISION = 10` |
+  | c1 `moves-01` | `537af77` | move/rename detection, `duplicate_stale_minutes` (default 30), Settings → Duplicates |
+  | c2 `moves-02` | `git log -1 --grep "merge a moved container"` | merge + dismiss; removes the FUTURE.md sections it ships |
 
 - **`dev` is not pushed** (4+ commits ahead of `origin/dev` as of 2026-12-19). Push when the
   operator says so (`git push origin dev` is fine; never `main`).
-- **The phase prompts for b, c1, c2 are untracked files in `prompts/`**
-  (`2026-12-17-v015-{b-labels-01,c1-moves-01,c2-moves-02}.md`). Each is committed with its own
-  phase (moved to `prompts/done/` by the agent). Don't delete them; don't commit them early.
-- Tests: **2,195** passing after a3. Lint clean.
+- All six phase prompts are in `prompts/done/`. Next: `/release-prep 0.15.0` when the operator
+  says go, then the notifier **0.10.0** handoff (notifier 0.9.0 already shipped as the Pi-hole
+  release, so the label-sending release is 0.10.0).
+- Tests: **2,374** passing after c2. Lint clean.
+- Calls from b-c2 to look over (all in `docs/decisions.md`): `label_clear` is advertised, not
+  enforced; every Settings page load rescans duplicates (DB only, under the register lock); a UI
+  merge is not `ApiAudit`ed (match `snapshot` + log line), the API merge is; README revision table
+  stops at revision 7 (rows 8-10 missing).
 
 ## How to run the next phase (the loop this release uses)
 

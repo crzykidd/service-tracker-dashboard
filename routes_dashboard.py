@@ -47,6 +47,7 @@ import api_keys
 import backups
 import check_form
 import duplicates
+import entry_merge
 import entry_rules
 import export_format
 import health_history
@@ -551,7 +552,8 @@ def _duplicates_context(form):
     now = datetime.now()
     matches = duplicates.open_matches()
     return {
-        'duplicate_matches': [{'match': m, 'compare': duplicates.comparison(m),
+        'duplicate_matches': [{'match': m,
+                               'compare': [r for r in entry_merge.plan(m) if r['differs']],
                                'silent': duplicates.silent_minutes(m.old_entry, now)} for m in matches],
         'duplicate_resolved': duplicates.resolved_matches(),
         'duplicate_threshold': duplicates.effective_threshold(current_app),
@@ -1923,6 +1925,41 @@ def scan_duplicates():
     result = duplicates.scan_locked()
     flash(f"Scan finished: {result['added']} new, {result['dropped']} no longer matching.", 'success')
     return _settings_redirect('duplicates')
+
+
+@dashboard_bp.route('/settings/duplicates/<int:match_id>/merge', methods=['POST'])
+@login_required
+@is_admin_required
+def merge_duplicate(match_id):
+    """Merge a possible move into its old entry (PRD 26.5). The form posts `choice_<field>` = new|old for
+    each field the operator left on or flipped; one transaction, database only."""
+    choices = {key: request.form[f'choice_{key}'] for key in entry_merge.FIELD_KEYS
+               if request.form.get(f'choice_{key}') in entry_merge.SIDES}
+    try:
+        result = entry_merge.merge(match_id, choices, actor=current_user.username,
+                                   app=current_app._get_current_object())
+    except entry_merge.MergeError as exc:
+        flash(exc.message, 'danger')
+        return _settings_redirect('duplicates')
+    survivor = db.session.get(ServiceEntry, result['survivor_id'])
+    flash(f"Merged into '{survivor.display_name}' ({survivor.host or 'no host'}). The new entry is in Settings \u2192 Deleted.",
+          'success')
+    return redirect(url_for('dashboard.edit_entry', id=survivor.id))
+
+
+@dashboard_bp.route('/settings/duplicates/<int:match_id>/dismiss', methods=['POST'])
+@login_required
+@is_admin_required
+def dismiss_duplicate(match_id):
+    """"Not the same": the pair is never offered again. Posted from Settings and from either Edit page."""
+    target = safe_redirect_target(request.form.get('next'), url_for('dashboard.settings', section='duplicates'))
+    try:
+        entry_merge.dismiss(match_id, actor=current_user.username)
+    except entry_merge.MergeError as exc:
+        flash(exc.message, 'danger')
+        return redirect(target)
+    flash("Marked as not the same. These two entries will not be offered again.", 'success')
+    return redirect(target)
 
 
 def _dockerhub_context():

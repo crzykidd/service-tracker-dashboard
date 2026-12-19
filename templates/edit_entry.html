@@ -17,7 +17,7 @@
     <h1 class="text-3xl font-bold text-center mb-8">Edit Service Entry</h1>
     {% include "partials/flash_messages.html" %}
 
-    {# ── Possible move or rename (PRD 26.5): read-only here; Settings -> Duplicates lists the matches ── #}
+    {# ── Possible move or rename (PRD 26.5): merging happens on Settings -> Duplicates (the comparison lives there); "Not the same" can be answered here ── #}
     {% for n in duplicate_notices %}
     {% set other = n.other %}
     <div class="mb-6 p-4 rounded-lg border border-amber-700 bg-amber-900/30 text-sm" data-duplicate-notice="{{ n.match.id }}">
@@ -32,9 +32,14 @@
         <strong>{{ other.display_name }}</strong> on {{ other.host or 'no host' }}:
         {{ n.match.reasons | selectattr('strength', 'ne', 'weak') | map(attribute='text') | join(', ') }}.
         {% endif %}
-        <a class="text-blue-400 hover:underline" href="{{ url_for('dashboard.settings', section='duplicates') }}">See Settings &rarr; Duplicates</a>.
+        <a class="text-blue-400 hover:underline" href="{{ url_for('dashboard.settings', section='duplicates') }}">Review and merge in Settings &rarr; Duplicates</a>.
         Nothing has been changed.
       </p>
+      <form method="POST" action="{{ url_for('dashboard.dismiss_duplicate', match_id=n.match.id) }}" class="mt-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ url_for('dashboard.edit_entry', id=entry.id) }}">
+        <button type="submit" class="btn-secondary btn-sm" data-duplicate-dismiss>Not the same</button>
+      </form>
     </div>
     {% endfor %}
 
