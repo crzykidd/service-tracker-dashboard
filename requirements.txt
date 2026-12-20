@@ -69,7 +69,7 @@ python-dateutil==4.0.0
     # via -r requirements.in
 python-dotenv==1.2.4
     # via -r requirements.in
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via -r requirements.in
 requests==2.34.2
     # via -r requirements.in
